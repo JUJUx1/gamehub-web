@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>GameHub</title>
   
   
@@ -44,6 +45,10 @@ button:disabled{opacity:.5}
 .mono{font-family:var(--ag-mono)}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ag-inverse-surface);color:var(--ag-inverse-on-surface);padding:12px 18px;border-radius:999px;z-index:99;max-width:90vw;text-align:center}
 :root { --ag-accent: var(--ag-app-color); --ag-on-accent: #fff; }
+[hidden] { display: none !important; }
+html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+.ag-appbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-top: max(12px, env(safe-area-inset-top)); }
+.ag-content { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 .view { display: none; }
 .view.is-active { display: block; animation: view-in .2s ease both; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -104,6 +109,21 @@ button:disabled{opacity:.5}
 .chess-bar { justify-content: space-between; margin-bottom: 10px; }
 .promo { margin: 12px 0; padding: 12px; border-radius: 16px; background: var(--ag-surface-container-high); }
 .promo .ag-row { flex-wrap: wrap; margin-top: 8px; }
+.chess-side-card { padding: 12px 14px; }
+.side-badge { display: inline-grid; place-items: center; min-width: 28px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+.side-badge.w { background: #f1ede2; color: #23201a; }
+.side-badge.b { background: #24211e; color: #f1ede2; }
+@media (max-width: 380px) {
+  .ag-content { padding-left: 12px; padding-right: 12px; }
+  .game-card { padding: 12px; gap: 10px; }
+  .game-icon { width: 40px; height: 40px; font-size: 20px; }
+  .numpad { gap: 6px; margin-top: 10px; }
+  .numpad .num { min-height: 42px; font-size: 18px; }
+  .code { font-size: 30px !important; }
+  .hero .ag-display { font-size: 28px; }
+  .hero-mark { width: 46px; height: 46px; }
+  .ag-btn { padding: 9px 14px; }
+}
 @media (prefers-reduced-motion: reduce) { .view.is-active { animation: none; } }
 </style></head>
 <body>
@@ -151,13 +171,17 @@ button:disabled{opacity:.5}
       </div>
       <h2 class="ag-section">Players</h2>
       <ul class="ag-list ag-plain" id="lobby-players"></ul>
-      <div id="host-controls">
+      <div id="sudoku-controls">
         <h2 class="ag-section">Difficulty</h2>
         <div class="ag-chips" id="difficulty">
           <button class="ag-chip" data-diff="easy">Easy</button>
           <button class="ag-chip is-selected" data-diff="medium">Medium</button>
           <button class="ag-chip" data-diff="hard">Hard</button>
         </div>
+      </div>
+      <div id="chess-controls" hidden>
+        <h2 class="ag-section">Your side</h2>
+        <div class="ag-card ag-card-outlined chess-side-card" id="chess-side-card">Waiting…</div>
       </div>
       <div class="ag-row actions">
         <button class="ag-btn" id="start-btn" hidden>Start match</button>
@@ -1076,7 +1100,8 @@ async function enterRoom(code, role, game) {
   S.leaveToken++;
   S.startAt = 0;
   $('#room-code').textContent = S.code;
-  $('#host-controls').hidden = role !== 'host';
+  $('#sudoku-controls').hidden = role !== 'host' || S.game !== 'sudoku';
+  $('#chess-controls').hidden = S.game !== 'chess';
   $('#start-btn').hidden = role !== 'host';
   $('#join-input').value = '';
   $('#countdown').hidden = true;
@@ -1090,12 +1115,24 @@ async function enterRoom(code, role, game) {
 
 function renderLobby() {
   const list = Object.values(S.players);
+  const chess = S.game === 'chess';
   $('#lobby-players').innerHTML = list.length
-    ? list.map((p) =>
-        '<li><span class="dot" style="background:' + esc(p.color) + '"></span>' +
-        '<span class="ag-grow">' + esc(p.name) + '</span>' +
-        (p.id === S.me.id ? '<span class="you">YOU</span>' : '') + '</li>').join('')
+    ? list.map((p) => {
+        const side = chess && p.side ? '<span class="side-badge ' + p.side + '">' + (p.side === 'w' ? 'W' : 'B') + '</span>' : '';
+        return '<li><span class="dot" style="background:' + esc(p.color) + '"></span>' +
+          '<span class="ag-grow">' + esc(p.name) + '</span>' + side +
+          (p.id === S.me.id ? '<span class="you">YOU</span>' : '') + '</li>';
+      }).join('')
     : '<li class="ag-caption ag-muted">Waiting for players…</li>';
+  if (chess) {
+    const side = chessSide();
+    const foe = list.find((p) => p.id !== S.me.id && p.side);
+    const name = side === 'w' ? 'White' : side === 'b' ? 'Black' : 'Spectator';
+    $('#chess-side-card').innerHTML = '<div class="ag-row"><span class="side-badge ' + (side || 'w') + '">' +
+      (side === 'w' ? 'W' : side === 'b' ? 'B' : '—') + '</span>' +
+      '<span class="ag-grow"><b>You play ' + name + '</b><br><span class="ag-caption ag-muted">' +
+      (foe ? 'Opponent: ' + esc(foe.name) : 'Waiting for an opponent…') + '</span></span></div>';
+  }
   $('#lobby-status').textContent = S.role === 'host'
     ? (list.length < 2 ? 'Share the invite link to bring in a friend.' : 'Ready when you are.')
     : 'You are in. Waiting for the host to start.';
@@ -1111,6 +1148,7 @@ async function startMatchLocal(host) {
   $('#numpad').hidden = chess;
   $('#chess-bar').hidden = !chess;
   $('#chess-turn').textContent = chess ? 'White to move' : '';
+  $('#my-label').textContent = chess ? 'SIDE' : 'YOU';
   $('#promo').hidden = true;
   if (chess) {
     if (!S.chess || S.chess.plies === 0) S.chess = initialState();
