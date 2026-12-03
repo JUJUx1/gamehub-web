@@ -1434,14 +1434,14 @@ function renderLobby() {
       chip.classList.toggle('is-selected', Number(chip.dataset.count) === S.ludoOrder.length);
     });
   }
-  if (ludo && S.role === 'host' && list.length < S.ludoOrder.length) {
+  if (S.role === 'host' && list.length < 2) {
     $('#start-btn').disabled = true;
   } else {
     $('#start-btn').disabled = false;
   }
   $('#lobby-status').textContent = S.role === 'host'
-    ? (list.length < S.ludoOrder.length && ludo ? 'Waiting for ' + (S.ludoOrder.length - list.length) + ' more player(s).' :
-       list.length < 2 ? 'Share the invite link to bring in a friend.' : 'Ready when you are.')
+    ? (list.length < 2 ? 'Share the invite link to bring in a friend.' :
+       ludo && list.length < S.ludoOrder.length ? 'Ready — more players can still join (up to ' + S.ludoOrder.length + ').' : 'Ready when you are.')
     : 'You are in. Waiting for the host to start.';
   document.querySelectorAll('#difficulty .ag-chip').forEach((chip) => {
     chip.classList.toggle('is-selected', chip.dataset.diff === S.diff);
