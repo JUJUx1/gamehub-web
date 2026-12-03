@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GameHub</title>
+  
+  
+<style>
+:root{--ag-app-color:#6750A4;--ag-primary:#CFBDFF;--ag-on-primary:#341D5A;--ag-primary-container:#493776;--ag-on-primary-container:#EADDFF;--ag-tertiary:#FFB4AB;--ag-tertiary-container:#93000A;--ag-on-tertiary-container:#FFDAD6;--ag-background:#141218;--ag-on-background:#E6E0E9;--ag-surface:#141218;--ag-on-surface:#E6E0E9;--ag-surface-container-lowest:#0F0D13;--ag-surface-container-low:#1D1B20;--ag-surface-container:#211F26;--ag-surface-container-high:#2B2930;--ag-surface-container-highest:#2B2930;--ag-outline:#49454F;--ag-outline-variant:#49454F;--ag-error:#FFB4AB;--ag-success:#81C995;--ag-warning:#FFD60A;--ag-mono:ui-monospace,SFMono-Regular,Menlo,monospace;--ag-font:system-ui,Roboto,sans-serif;--ag-accent:var(--ag-app-color);--ag-on-accent:#fff;--ag-inverse-surface:#E6E0E9;--ag-inverse-on-surface:#322F35;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font-family:var(--ag-font);background:var(--ag-background);color:var(--ag-on-background);-webkit-tap-highlight-color:transparent;user-select:none}
+.ag-page{display:flex;flex-direction:column;min-height:100vh}
+.ag-appbar{position:sticky;top:0;display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--ag-surface-container-low);z-index:10}
+.ag-appbar-title{font-size:22px;font-weight:600;margin:0;flex:1}
+.ag-appbar-actions{display:flex;align-items:center}
+.ag-content{flex:1;padding:12px 16px 32px;max-width:600px;margin:0 auto;width:100%}
+.ag-section{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ag-primary);margin:20px 0 8px;font-weight:600}
+.ag-card{border-radius:16px;background:var(--ag-surface-container-low);border:1px solid var(--ag-outline-variant);padding:16px}
+.ag-card-filled{background:var(--ag-surface-container-high)}
+.ag-card-primary{background:var(--ag-primary-container);color:var(--ag-on-primary-container);border:0}
+.ag-row{display:flex;align-items:center;gap:10px}.ag-grow{flex:1}
+.ag-btn{border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:600;background:var(--ag-primary);color:var(--ag-on-primary);cursor:pointer;min-height:44px}
+.ag-btn-tonal{background:var(--ag-surface-container-highest);color:var(--ag-on-surface)}
+.ag-btn-outlined{background:transparent;color:var(--ag-primary);box-shadow:inset 0 0 0 1px var(--ag-outline)}
+.ag-btn-sm{padding:6px 12px;min-height:36px;font-size:13px}
+.ag-btn-icon{padding:0;width:40px;height:40px;min-height:40px;background:transparent;color:var(--ag-on-surface);font-size:26px}
+button:disabled{opacity:.5}
+.ag-badge{font-size:10px;padding:4px 8px;border-radius:999px;background:var(--ag-error);color:var(--ag-on-primary);font-weight:700}
+.ag-badge-success{background:var(--ag-success);color:#10261A}
+.ag-badge-warning{background:var(--ag-warning);color:#2C2600}
+.ag-chip{padding:8px 14px;border-radius:999px;background:transparent;color:var(--ag-on-surface);border:1px solid var(--ag-outline);font:inherit;cursor:pointer}
+.ag-chip.is-selected{background:var(--ag-primary-container);color:var(--ag-on-primary-container);border-color:transparent}
+.ag-chips{display:flex;gap:8px;flex-wrap:wrap}
+.ag-field{display:block;position:relative;padding-top:6px}
+.ag-input{width:100%;padding:14px 12px 8px;border-radius:12px 12px 0 0;border:0;border-bottom:1px solid var(--ag-primary);background:var(--ag-surface-container-highest);color:var(--ag-on-surface);font:inherit;font-size:16px}
+.ag-label{display:block;font-size:11px;color:var(--ag-primary)}
+.ag-display{font-size:34px;font-weight:700}.ag-title{font-size:20px;font-weight:600}
+.ag-caption{font-size:12px;color:var(--ag-on-surface-variant,#CAC4D0)}
+.ag-muted{opacity:.8}.ag-body-s{font-size:14px}
+.ag-list{list-style:none;margin:0;padding:0}
+.ag-item-body{display:flex;flex-direction:column;gap:2px;flex:1}
+.ag-item-title{font-weight:600}.ag-item-sub{font-size:12px;opacity:.75}
+.ag-item-trail{font-size:22px;opacity:.6}.ag-clickable{cursor:pointer}
+.mono{font-family:var(--ag-mono)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ag-inverse-surface);color:var(--ag-inverse-on-surface);padding:12px 18px;border-radius:999px;z-index:99;max-width:90vw;text-align:center}
+:root { --ag-accent: var(--ag-app-color); --ag-on-accent: #fff; }
+.view { display: none; }
+.view.is-active { display: block; animation: view-in .2s ease both; }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#back { margin-right: 4px; font-size: 26px; line-height: 1; }
+#conn { font-size: 10px; }
+.hero { display: flex; align-items: center; gap: 16px; padding: 16px 4px 4px; }
+.hero-mark { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--ag-primary-container); color: var(--ag-on-primary-container); font-weight: 800; font-size: 20px; }
+.game-card { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; }
+.game-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--ag-tertiary-container); color: var(--ag-on-tertiary-container); font-size: 24px; font-weight: 800; }
+.join-card { padding: 8px 16px 16px; }
+.join-card .ag-row { margin-top: 4px; }
+.stats { gap: 10px; }
+.stat { flex: 1; text-align: center; padding: 12px; border-radius: 16px; background: var(--ag-surface-container-low); }
+.stat b { display: block; font-size: 24px; color: var(--ag-primary); }
+.note { margin-top: 20px; }
+.code-card { text-align: center; padding: 20px 16px; }
+.code { font-family: var(--ag-mono); letter-spacing: .18em; font-size: 36px !important; color: var(--ag-primary); margin: 6px 0 12px; }
+.code-actions { justify-content: center; }
+#lobby-players li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.you { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--ag-primary-container); color: var(--ag-on-primary-container); }
+.actions { margin-top: 16px; gap: 10px; flex-wrap: wrap; }
+.match-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.mono { font-family: var(--ag-mono); }
+.countdown { position: fixed; inset: 0; display: grid; place-items: center; background: var(--ag-inverse-surface); color: var(--ag-inverse-on-surface); font-size: 96px; font-weight: 800; z-index: 30; }
+.countdown[hidden] { display: none; }
+.board-wrap { width: min(100%, 520px); margin: 0 auto; }
+.board { display: grid; grid-template-columns: repeat(9, 1fr); gap: 1px; padding: 2px; background: var(--ag-outline); border-radius: 12px; overflow: hidden; }
+.cell { aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: var(--ag-surface-container-lowest); color: var(--ag-on-surface); font-family: var(--ag-mono); font-size: clamp(15px, 4.5vw, 26px); display: grid; place-items: center; }
+.cell.br { box-shadow: inset -2px 0 0 var(--ag-outline); }
+.cell.bb { box-shadow: inset 0 -2px 0 var(--ag-outline); }
+.cell.br.bb { box-shadow: inset -2px 0 0 var(--ag-outline), inset 0 -2px 0 var(--ag-outline); }
+.cell.given { color: var(--ag-primary); font-weight: 700; }
+.cell.peer { background: var(--ag-surface-container); }
+.cell.same { color: var(--ag-tertiary); font-weight: 700; }
+.cell.bad { color: var(--ag-error); }
+.cell.sel { background: var(--ag-primary-container); color: var(--ag-on-primary-container); outline: 2px solid var(--ag-primary); outline-offset: -2px; z-index: 1; }
+.numpad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: min(100%, 520px); margin: 14px auto 4px; }
+.numpad .num { min-height: 48px; font-family: var(--ag-mono); font-size: 20px; padding: 0; }
+#standings li, #result-list li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
+.rank { width: 24px; font-weight: 700; color: var(--ag-primary); }
+.result-hero { padding: 20px; text-align: center; margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .view.is-active { animation: none; } }
+</style></head>
+<body>
+<div class="ag-page">
+  <header class="ag-appbar">
+    <button class="ag-btn ag-btn-icon" id="back" aria-label="Back">‹</button>
+    <h1 class="ag-appbar-title" id="title">GameHub</h1>
+    <div class="ag-appbar-actions"><span class="ag-badge ag-badge-warning" id="conn">OFFLINE</span></div>
+  </header>
+  <main class="ag-content" id="content">
+
+    <section class="view is-active" id="view-home">
+      <div class="hero">
+        <div class="hero-mark">GH</div>
+        <div>
+          <div class="ag-display">GameHub</div>
+          <div class="ag-caption ag-muted">One link. One match. Friends along.</div>
+        </div>
+      </div>
+      <h2 class="ag-section">Games</h2>
+      <button class="ag-card ag-card-filled game-card ag-clickable" id="create-btn">
+        <div class="game-icon">9</div>
+        <div class="ag-item-body">
+          <span class="ag-item-title">Sudoku</span>
+          <span class="ag-item-sub">Race to solve the same 9×9 grid</span>
+        </div>
+        <span class="ag-item-trail">›</span>
+      </button>
+      <h2 class="ag-section">Have a code?</h2>
+      <div class="ag-card ag-card-outlined join-card">
+        <label class="ag-field">
+          <input class="ag-input" id="join-input" placeholder=" " autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <span class="ag-label">Room code or invite link</span>
+        </label>
+        <div class="ag-row">
+          <button class="ag-btn ag-btn-tonal ag-grow" id="join-btn">Join match</button>
+        </div>
+      </div>
+      <h2 class="ag-section">Your record</h2>
+      <div class="ag-row stats" id="stats"></div>
+      <p class="ag-caption ag-muted note">Matches use a public demo relay. Please don't share private things there.</p>
+    </section>
+
+    <section class="view" id="view-lobby">
+      <div class="ag-card ag-card-filled code-card">
+        <div class="ag-caption">ROOM CODE</div>
+        <div class="ag-display code" id="room-code">------</div>
+        <div class="ag-row code-actions">
+          <button class="ag-btn ag-btn-tonal ag-grow" id="invite-btn">Invite friends</button>
+          <button class="ag-btn ag-btn-outlined" id="copy-btn">Copy</button>
+        </div>
+      </div>
+      <h2 class="ag-section">Players</h2>
+      <ul class="ag-list ag-plain" id="lobby-players"></ul>
+      <div id="host-controls">
+        <h2 class="ag-section">Difficulty</h2>
+        <div class="ag-chips" id="difficulty">
+          <button class="ag-chip" data-diff="easy">Easy</button>
+          <button class="ag-chip is-selected" data-diff="medium">Medium</button>
+          <button class="ag-chip" data-diff="hard">Hard</button>
+        </div>
+      </div>
+      <div class="ag-row actions">
+        <button class="ag-btn" id="start-btn" hidden>Start match</button>
+        <button class="ag-btn ag-btn-outlined" id="lobby-leave">Leave</button>
+      </div>
+      <p class="ag-caption ag-muted" id="lobby-status">Connecting…</p>
+    </section>
+
+    <section class="view" id="view-match">
+      <div class="match-top">
+        <div><div class="ag-caption ag-muted">TIME</div><div class="ag-title mono" id="timer">0:00</div></div>
+        <div><div class="ag-caption ag-muted">YOU</div><div class="ag-title mono" id="my-progress">0/81</div></div>
+        <button class="ag-btn ag-btn-sm ag-btn-outlined" id="match-leave">Leave</button>
+      </div>
+      <div class="countdown" id="countdown" hidden>3</div>
+      <div class="board-wrap"><div class="board" id="board"></div></div>
+      <div class="numpad" id="numpad">
+        <button class="ag-btn ag-btn-tonal num" data-n="1">1</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="2">2</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="3">3</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="4">4</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="5">5</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="6">6</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="7">7</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="8">8</button>
+        <button class="ag-btn ag-btn-tonal num" data-n="9">9</button>
+        <button class="ag-btn ag-btn-outlined num" data-n="0">✕</button>
+      </div>
+      <h2 class="ag-section">Live standings</h2>
+      <ul class="ag-list ag-plain" id="standings"></ul>
+    </section>
+
+    <section class="view" id="view-results">
+      <div class="ag-card ag-card-primary result-hero">
+        <div class="ag-caption">MATCH OVER</div>
+        <div class="ag-display" id="result-title">Finished</div>
+        <div class="ag-body-s" id="result-sub"></div>
+      </div>
+      <h2 class="ag-section">Standings</h2>
+      <ol class="ag-list ag-plain" id="result-list"></ol>
+      <div class="ag-row actions">
+        <button class="ag-btn" id="rematch-btn">Play again</button>
+        <button class="ag-btn ag-btn-outlined" id="results-home">Back to hub</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>// Minimal MQTT 3.1.1 client over WebSocket, for the public EMQX demo broker.
+// No external library: small packets, QoS 0, keepalive and auto-reconnect.
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function encodeLength(n) {
+  const out = [];
+  do {
+    let b = n & 0x7f;
+    n >>>= 7;
+    if (n) b |= 0x80;
+    out.push(b);
+  } while (n);
+  return out;
+}
+
+function encodeString(s) {
+  const bytes = enc.encode(s);
+  return [(bytes.length >> 8) & 0xff, bytes.length & 0xff, ...bytes];
+}
+
+function build(type, flags, payload) {
+  return Uint8Array.from([(type << 4) | flags, ...encodeLength(payload.length), ...payload]);
+}
+
+class MiniMQTT {
+  constructor({ url, clientId, keepalive = 60 }) {
+    this.url = url;
+    this.clientId = clientId;
+    this.keepalive = keepalive;
+    this.topic = '';
+    this.ws = null;
+    this.gen = 0;
+    this.pid = 0;
+    this.retry = 0;
+    this.subscribed = false;
+    this.queue = [];
+    this.ping = 0;
+    this.onMessage = null;
+    this.onStatus = null;
+  }
+
+  connect(topic) {
+    const gen = ++this.gen;
+    this.topic = topic;
+    this.retry = 0;
+    this.subscribed = false;
+    this.queue = [];
+    clearInterval(this.ping);
+    const old = this.ws;
+    this.ws = null;
+    if (old) { try { old.close(1000); } catch (_) {} }
+    this._open(gen);
+  }
+
+  close() {
+    this.gen++;
+    clearInterval(this.ping);
+    this.subscribed = false;
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) { try { ws.close(1000); } catch (_) {} }
+    this.onStatus && this.onStatus('offline');
+  }
+
+  publish(obj) {
+    if (!this.topic) return false;
+    const data = enc.encode(JSON.stringify(obj));
+    if (!this.subscribed || !this.ws || this.ws.readyState !== 1) {
+      this.queue.push(data);
+      if (this.queue.length > 50) this.queue.shift();
+      return false;
+    }
+    this._send(3, 0, [...encodeString(this.topic), ...data]);
+    return true;
+  }
+
+  _send(type, flags, payload) {
+    if (!this.ws || this.ws.readyState !== 1) return;
+    this.ws.send(build(type, flags, payload));
+  }
+
+  _open(gen = this.gen) {
+    if (gen !== this.gen) return;
+    this.onStatus && this.onStatus('connecting');
+    let ws;
+    try {
+      ws = new WebSocket(this.url, 'mqtt');
+    } catch (e) {
+      this.onStatus && this.onStatus('error', String(e));
+      this._retry(gen);
+      return;
+    }
+    this.ws = ws;
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      if (gen !== this.gen) return;
+      const ka = this.keepalive;
+      this._send(1, 0, [...encodeString('MQTT'), 4, 0x02, (ka >> 8) & 0xff, ka & 0xff, ...encodeString(this.clientId)]);
+    };
+    ws.onmessage = (e) => this._receive(e, gen);
+    ws.onerror = () => { if (gen === this.gen) this.onStatus && this.onStatus('error', 'socket error'); };
+    ws.onclose = () => {
+      if (gen !== this.gen) return;
+      clearInterval(this.ping);
+      this.subscribed = false;
+      this.onStatus && this.onStatus('offline');
+      this._retry(gen);
+    };
+  }
+
+  _retry(gen) {
+    if (gen !== this.gen) return;
+    const wait = Math.min(1000 * (2 ** Math.min(this.retry++, 4)), 10000);
+    setTimeout(() => this._open(gen), wait);
+  }
+
+  _receive(e, gen) {
+    if (gen !== this.gen) return;
+    const d = e.data;
+    let buf;
+    if (d instanceof ArrayBuffer) buf = new Uint8Array(d);
+    else if (d && d.buffer instanceof ArrayBuffer) buf = new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+    else return;
+    if (buf.length < 2) return;
+    const type = buf[0] >> 4;
+    let i = 1, mult = 1, rem = 0, b;
+    do {
+      if (i >= buf.length) return;
+      b = buf[i++];
+      rem += (b & 0x7f) * mult;
+      mult *= 128;
+    } while (b & 0x80);
+    const p = buf.subarray(i, i + rem);
+
+    if (type === 2) { // CONNACK
+      if (p.length >= 2 && p[1] === 0) {
+        this.onStatus && this.onStatus('online');
+        const pid = ++this.pid;
+        this._send(8, 2, [pid >> 8, pid & 0xff, ...encodeString(this.topic), 0]);
+        clearInterval(this.ping);
+        this.ping = setInterval(() => this._send(12, 0, []), Math.max(10000, (this.keepalive * 1000) / 2));
+      } else {
+        this.onStatus && this.onStatus('error', 'broker refused connection');
+      }
+    } else if (type === 9) { // SUBACK
+      this.subscribed = true;
+      this.onStatus && this.onStatus('subscribed');
+      const queued = this.queue.splice(0);
+      for (const data of queued) this._send(3, 0, [...encodeString(this.topic), ...data]);
+    } else if (type === 3) { // PUBLISH
+      if (p.length < 2) return;
+      const tl = (p[0] << 8) | p[1];
+      const topic = dec.decode(p.subarray(2, 2 + tl));
+      if (topic !== this.topic) return;
+      try {
+        const msg = JSON.parse(dec.decode(p.subarray(2 + tl)));
+        this.onMessage && this.onMessage(msg);
+      } catch (err) {
+        console.warn('Ignored bad room message', err);
+      }
+    }
+    // type 13 is PINGRESP: nothing to do.
+  }
+}
+
+// Seeded Sudoku generator: the host sends a seed, every player builds the same grid.
+
+const TARGETS = { easy: 45, medium: 38, hard: 31 };
+
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle(a, rand) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+
+function candidates(grid, p) {
+  const r = (p / 9) | 0, c = p % 9;
+  const used = new Set();
+  for (let k = 0; k < 9; k++) {
+    used.add(grid[r * 9 + k]);
+    used.add(grid[k * 9 + c]);
+  }
+  const br = ((r / 3) | 0) * 3, bc = ((c / 3) | 0) * 3;
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) used.add(grid[(br + i) * 9 + bc + j]);
+  }
+  const out = [];
+  for (let v = 1; v <= 9; v++) if (!used.has(v)) out.push(v);
+  return out;
+}
+
+function pickBest(grid) {
+  let best = -1, bestList = null;
+  for (let p = 0; p < 81; p++) {
+    if (grid[p]) continue;
+    const list = candidates(grid, p);
+    if (!list.length) return { p, list };
+    if (!bestList || list.length < bestList.length) {
+      best = p; bestList = list;
+      if (list.length === 1) break;
+    }
+  }
+  return { p: best, list: bestList };
+}
+
+function solveFirst(grid, rand) {
+  function rec() {
+    const { p, list } = pickBest(grid);
+    if (p < 0) return true;
+    if (!list || !list.length) return false;
+    if (rand) shuffle(list, rand);
+    for (const v of list) {
+      grid[p] = v;
+      if (rec()) return true;
+      grid[p] = 0;
+    }
+    return false;
+  }
+  return rec();
+}
+
+function countSolutions(grid, limit) {
+  let count = 0;
+  function rec() {
+    if (count >= limit) return;
+    const { p, list } = pickBest(grid);
+    if (p < 0) { count++; return; }
+    if (!list || !list.length) return;
+    for (const v of list) {
+      grid[p] = v;
+      rec();
+      grid[p] = 0;
+      if (count >= limit) return;
+    }
+  }
+  rec();
+  return count;
+}
+
+function generate(seed, difficulty) {
+  const rand = makeRng(seed >>> 0);
+  const solution = new Uint8Array(81);
+  solveFirst(solution, rand);
+  const puzzle = Uint8Array.from(solution);
+  const order = shuffle(Array.from({ length: 81 }, (_, i) => i), rand);
+  const target = TARGETS[difficulty] || TARGETS.medium;
+  let clues = 81;
+  for (const p of order) {
+    if (clues <= target) break;
+    const saved = puzzle[p];
+    puzzle[p] = 0;
+    const test = Uint8Array.from(puzzle);
+    if (countSolutions(test, 2) !== 1) puzzle[p] = saved;
+    else clues--;
+  }
+  return {
+    seed: seed >>> 0,
+    difficulty,
+    given: Array.from(puzzle),
+    solution: Array.from(solution),
+    clues,
+  };
+}
+
+
+const _events = {};
+window.__GH_WEB__ = true;
+function _copy(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+  const t = document.createElement('textarea');
+  t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+  return Promise.resolve();
+}
+window.AntiGem = {
+  storage: {
+    get(k, fallback) { try { const v = localStorage.getItem(k); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v === undefined ? null : v)); } catch (e) {} },
+    remove(k) { localStorage.removeItem(k); },
+  },
+  ui: {
+    toast(text) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = String(text); document.body.appendChild(el); setTimeout(() => el.remove(), 2600); },
+    prompt(o) { o = o || {}; return window.prompt(o.message || o.title || '', o.value || ''); },
+    confirm(o) { o = o || {}; return window.confirm(o.message || o.title || ''); },
+    alert(o) { return window.alert(typeof o === 'string' ? o : ((o && (o.message || o.title)) || '')); },
+  },
+  device: {
+    haptic() {},
+    copy: _copy,
+    status: async () => ({ network: { online: navigator.onLine } }),
+  },
+  intent: {
+    current: null,
+    send: async (o) => { o = o || {}; if (o.text) { try { await _copy(o.text); } catch (e) {} window.AntiGem.ui.toast('Link copied - paste it into chat'); } return { to: 'android' }; },
+  },
+  nav: { back() { history.back(); } },
+  on(ev, fn) { if (!_events[ev]) _events[ev] = []; _events[ev].push(fn); },
+  onBack() {},
+  theme: { dark: true, colors: {}, appColor: '#6750A4' },
+};
+const _qs = new URLSearchParams(location.search);
+if (_qs.get('code')) {
+  window.AntiGem.intent.current = { action: 'view', url: location.href, params: { code: _qs.get('code') }, from: { id: 'link', name: 'Link' } };
+}
+
+
+const AG = window.AntiGem;
+const ID = 'com.antigem.gamehub';
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const COLORS = ['#6750A4', '#00796B', '#C62828', '#1565C0', '#EF6C00', '#6A1B9A', '#2E7D32', '#8E24AA'];
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const $ = (sel) => document.querySelector(sel);
+
+const S = {
+  view: 'home', role: null, code: null, topic: null, diff: 'medium',
+  me: null, players: {}, phase: 'home', seed: 0, startAt: 0, winner: null,
+  puzzle: null, board: null, selected: -1, solved: false, counted: false,
+  timerId: 0, stateTimer: 0,
+};
+let stats = AG.storage.get('stats', { played: 0, wins: 0 });
+
+const mq = new MiniMQTT({
+  url: BROKER,
+  clientId: 'gh_' + Math.random().toString(16).slice(2, 10),
+  keepalive: 60,
+});
+
+mq.onStatus = (status, detail) => {
+  const el = $('#conn');
+  el.textContent = status === 'online' || status === 'subscribed' ? 'ONLINE'
+    : status === 'connecting' ? 'CONNECTING' : status === 'error' ? 'ERROR' : 'OFFLINE';
+  el.className = 'ag-badge ' + (status === 'online' || status === 'subscribed' ? 'ag-badge-success'
+    : status === 'offline' ? 'ag-badge-warning' : '');
+  if (status === 'subscribed') {
+    if (S.role === 'host') publishState();
+    else if (S.role === 'guest') send({ t: 'hello', name: S.me && S.me.name, color: S.me && S.me.color });
+  } else if (status === 'error') {
+    AG.ui.toast('Connection trouble: ' + (detail || 'check your network'));
+  }
+};
+mq.onMessage = onMessage;
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[ch]);
+}
+
+function fmt(ms) {
+  const sec = Math.max(0, Math.floor((ms || 0) / 1000));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+
+function show(view) {
+  S.view = view;
+  document.querySelectorAll('.view').forEach((el) => {
+    el.classList.toggle('is-active', el.id === 'view-' + view);
+  });
+  $('#title').textContent = { home: 'GameHub', lobby: 'Match lobby', match: 'Sudoku', results: 'Results' }[view] || 'GameHub';
+  $('#back').hidden = view === 'home';
+}
+
+function renderStats() {
+  $('#stats').innerHTML =
+    '<div class="stat"><b>' + stats.played + '</b><span class="ag-caption">matches</span></div>' +
+    '<div class="stat"><b>' + stats.wins + '</b><span class="ag-caption">wins</span></div>';
+}
+
+function newCode() {
+  let code = '';
+  for (let i = 0; i < 6; i++) code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  return code;
+}
+
+function parseCode(raw) {
+  const s = String(raw || '').toUpperCase();
+  const m = s.match(/\b([A-HJ-NP-Z2-9]{6})\b/);
+  return m ? m[1] : null;
+}
+
+async function nickname() {
+  let name = AG.storage.get('nickname', '');
+  if (!name) {
+    const suggested = 'Player ' + Math.floor(10 + Math.random() * 90);
+    const answer = await AG.ui.prompt({
+      title: 'Your name', message: 'Other players will see this.',
+      value: suggested, placeholder: 'Nickname',
+    });
+    name = (answer === null ? suggested : answer).trim().slice(0, 16) || suggested;
+    AG.storage.set('nickname', name);
+  }
+  return name;
+}
+
+function addPlayer(id, data) {
+  if (!S.players[id]) {
+    S.players[id] = {
+      id,
+      name: 'Player',
+      color: COLORS[Object.keys(S.players).length % COLORS.length],
+      progress: 0, solved: false, time: 0,
+    };
+  }
+  Object.assign(S.players[id], data);
+  return S.players[id];
+}
+
+function send(msg) {
+  const full = Object.assign({ v: 1, g: 'sudoku', from: S.me && S.me.id, ts: Date.now() }, msg);
+  return mq.publish(full);
+}
+
+function buildState() {
+  return {
+    t: 'state', room: S.code, phase: S.phase, diff: S.diff,
+    seed: S.seed, startAt: S.startAt, winner: S.winner,
+    players: Object.values(S.players).map((p) => ({
+      id: p.id, name: p.name, color: p.color,
+      progress: p.progress || 0, solved: !!p.solved, time: p.time || 0,
+    })),
+  };
+}
+
+function publishState() {
+  if (S.role === 'host') send(buildState());
+}
+
+function onMessage(m) {
+  if (!m || m.g !== 'sudoku' || m.from === (S.me && S.me.id)) return;
+  if (m.t === 'hello') {
+    if (S.role === 'host') {
+      addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4' });
+      publishState();
+      AG.ui.toast((m.name || 'A player') + ' joined');
+    } else if (!S.players[m.from]) {
+      addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4' });
+      renderLobby();
+    }
+    return;
+  }
+  if (m.t === 'state') {
+    applyState(m);
+    return;
+  }
+  if (S.role !== 'host') return;
+  if (m.t === 'move') {
+    const p = S.players[m.from];
+    if (p) p.progress = m.progress || 0;
+    publishState();
+  } else if (m.t === 'solve') {
+    const p = S.players[m.from];
+    if (p && !p.solved) {
+      p.solved = true;
+      p.time = m.time || 0;
+      if (!S.winner) {
+        S.winner = p.id;
+        S.phase = 'finished';
+        finishLocal();
+      }
+      publishState();
+    }
+  }
+}
+
+function applyState(m) {
+  if (S.role !== 'guest') return;
+  if (m.room && m.room !== S.code) return;
+  S.diff = m.diff || S.diff;
+  if (typeof m.seed === 'number' && m.seed !== S.seed) {
+    S.seed = m.seed >>> 0;
+    S.puzzle = null;
+    S.board = null;
+  }
+  const players = m.players || [];
+  S.players = {};
+  players.forEach((p) => addPlayer(p.id, p));
+  if (S.players[S.me.id]) {
+    S.players[S.me.id].progress = S.board ? S.board.filter(Boolean).length : 0;
+  }
+  const wasPhase = S.phase;
+  S.phase = m.phase || 'lobby';
+  S.startAt = m.startAt || S.startAt;
+  S.winner = m.winner || null;
+  if (S.phase === 'playing' && (wasPhase !== 'playing' || S.view === 'lobby' || S.view === 'home' || !S.puzzle)) {
+    startMatchLocal(false);
+  } else if (S.phase === 'finished') {
+    finishLocal();
+  }
+  renderLobby();
+  renderStandings();
+}
+
+async function enterRoom(code, role) {
+  clearInterval(S.stateTimer);
+  clearInterval(S.timerId);
+  const name = await nickname();
+  S.role = role;
+  S.code = code.toUpperCase();
+  S.topic = 'gamehub/v1/sudoku/' + S.code;
+  S.me = {
+    id: 'p_' + Math.random().toString(16).slice(2, 10),
+    name,
+    color: COLORS[Math.floor(Math.random() * COLORS.length)],
+  };
+  S.players = {};
+  addPlayer(S.me.id, S.me);
+  S.phase = 'lobby';
+  S.seed = role === 'host' ? (Math.random() * 4294967296) >>> 0 : 0;
+  S.puzzle = null;
+  S.board = null;
+  S.selected = -1;
+  S.winner = null;
+  S.solved = false;
+  S.counted = false;
+  S.startAt = 0;
+  $('#room-code').textContent = S.code;
+  $('#host-controls').hidden = role !== 'host';
+  $('#start-btn').hidden = role !== 'host';
+  $('#join-input').value = '';
+  $('#countdown').hidden = true;
+  show('lobby');
+  renderLobby();
+  mq.connect(S.topic);
+  S.stateTimer = setInterval(() => {
+    if (S.role === 'host' && (S.phase === 'lobby' || S.phase === 'playing')) publishState();
+  }, 800);
+}
+
+function renderLobby() {
+  const list = Object.values(S.players);
+  $('#lobby-players').innerHTML = list.length
+    ? list.map((p) =>
+        '<li><span class="dot" style="background:' + esc(p.color) + '"></span>' +
+        '<span class="ag-grow">' + esc(p.name) + '</span>' +
+        (p.id === S.me.id ? '<span class="you">YOU</span>' : '') + '</li>').join('')
+    : '<li class="ag-caption ag-muted">Waiting for players…</li>';
+  $('#lobby-status').textContent = S.role === 'host'
+    ? (list.length < 2 ? 'Share the invite link to bring in a friend.' : 'Ready when you are.')
+    : 'You are in. Waiting for the host to start.';
+  document.querySelectorAll('#difficulty .ag-chip').forEach((chip) => {
+    chip.classList.toggle('is-selected', chip.dataset.diff === S.diff);
+  });
+}
+
+async function startMatchLocal(host) {
+  if (host && S.role !== 'host') return;
+  show('match');
+  if (!S.puzzle || S.puzzle.seed !== S.seed || S.puzzle.difficulty !== S.diff) {
+    $('#countdown').hidden = false;
+    $('#countdown').textContent = '…';
+    await new Promise((r) => setTimeout(r, 40));
+    S.puzzle = generate(S.seed, S.diff);
+    S.board = S.puzzle.given.slice();
+    S.solved = false;
+    S.selected = -1;
+    renderBoard();
+  }
+  if (host) {
+    S.phase = 'playing';
+    S.startAt = Date.now() + 4000;
+    S.winner = null;
+    S.counted = false;
+    Object.values(S.players).forEach((p) => { p.progress = 0; p.solved = false; p.time = 0; });
+    publishState();
+  }
+  startTicker();
+}
+
+function startTicker() {
+  clearInterval(S.timerId);
+  S.timerId = setInterval(() => {
+    if (S.phase !== 'playing' || S.view !== 'match') return;
+    const left = S.startAt - Date.now();
+    if (left > 0) {
+      $('#countdown').hidden = false;
+      $('#countdown').textContent = String(Math.ceil(left / 1000));
+      $('#timer').textContent = '0:00';
+      return;
+    }
+    $('#countdown').hidden = true;
+    $('#timer').textContent = fmt(Date.now() - S.startAt);
+    renderStandings();
+  }, 200);
+}
+
+function renderBoard() {
+  if (!S.puzzle || !S.board) return;
+  const board = $('#board');
+  board.innerHTML = '';
+  const sr = S.selected >= 0 ? (S.selected / 9) | 0 : -1;
+  const sc = S.selected >= 0 ? S.selected % 9 : -1;
+  for (let i = 0; i < 81; i++) {
+    const r = (i / 9) | 0, c = i % 9;
+    const cell = document.createElement('button');
+    cell.className = 'cell';
+    if (c === 2 || c === 5) cell.classList.add('br');
+    if (r === 2 || r === 5) cell.classList.add('bb');
+    const value = S.board[i];
+    const given = S.puzzle.given[i] !== 0;
+    if (given) cell.classList.add('given');
+    cell.textContent = value ? String(value) : '';
+    cell.dataset.i = String(i);
+    if (S.selected === i) cell.classList.add('sel');
+    else if (sr >= 0 && (r === sr || c === sc || (((r / 3) | 0) === ((sr / 3) | 0) && ((c / 3) | 0) === ((sc / 3) | 0)))) {
+      cell.classList.add('peer');
+    }
+    if (value && S.selected >= 0 && S.selected !== i && S.board[S.selected] === value) cell.classList.add('same');
+    if (value && !given && value !== S.puzzle.solution[i]) cell.classList.add('bad');
+    board.appendChild(cell);
+  }
+  $('#my-progress').textContent = S.board.filter(Boolean).length + '/81';
+}
+
+function checkSolved() {
+  if (S.solved || !S.puzzle || !S.board) return;
+  for (let i = 0; i < 81; i++) if (S.board[i] !== S.puzzle.solution[i]) return;
+  S.solved = true;
+  const ms = Math.max(0, Date.now() - S.startAt);
+  send({ t: 'solve', time: ms });
+  AG.device.haptic('heavy');
+  if (S.role === 'host') {
+    const me = S.players[S.me.id];
+    if (me) { me.solved = true; me.time = ms; }
+    if (!S.winner) {
+      S.winner = S.me.id;
+      S.phase = 'finished';
+      finishLocal();
+    }
+    publishState();
+  } else {
+    AG.ui.toast('Solved! Waiting for the host…');
+  }
+}
+
+function ranked() {
+  const list = Object.values(S.players).map((p) => ({
+    ...p,
+    progress: p.id === S.me.id && S.board ? S.board.filter(Boolean).length : (p.progress || 0),
+  }));
+  list.sort((a, b) =>
+    (b.solved ? 1 : 0) - (a.solved ? 1 : 0) ||
+    (a.solved && b.solved ? a.time - b.time : b.progress - a.progress));
+  return list;
+}
+
+function renderStandings() {
+  $('#standings').innerHTML = ranked().map((p, i) =>
+    '<li><span class="rank">' + (i + 1) + '</span>' +
+    '<span class="dot" style="background:' + esc(p.color) + '"></span>' +
+    '<span class="ag-grow">' + esc(p.name) + (p.id === S.me.id ? ' (you)' : '') + '</span>' +
+    '<span class="ag-caption">' + (p.solved ? fmt(p.time) : (p.progress || 0) + '/81') + '</span></li>').join('');
+}
+
+function finishLocal() {
+  if (S.counted) return;
+  S.counted = true;
+  S.phase = 'finished';
+  clearInterval(S.timerId);
+  $('#countdown').hidden = true;
+  stats.played += 1;
+  if (S.winner === S.me.id) stats.wins += 1;
+  AG.storage.set('stats', stats);
+  renderStats();
+  const winner = S.players[S.winner];
+  $('#result-title').textContent = S.winner === S.me.id ? 'You won!' : ((winner && winner.name) || 'Match over');
+  $('#result-sub').textContent = S.winner === S.me.id
+    ? 'First solved in ' + fmt(S.board && S.solved ? Math.max(0, Date.now() - S.startAt) : 0)
+    : 'Better luck in the next one.';
+  $('#result-list').innerHTML = ranked().map((p, i) =>
+    '<li><span class="rank">' + (i + 1) + '</span>' +
+    '<span class="dot" style="background:' + esc(p.color) + '"></span>' +
+    '<span class="ag-grow">' + esc(p.name) + (p.id === S.me.id ? ' (you)' : '') + '</span>' +
+    '<span class="ag-caption">' + (p.solved ? fmt(p.time) : (p.progress || 0) + '/81') + '</span></li>').join('');
+  show('results');
+}
+
+async function confirmLeave() {
+  const ok = await AG.ui.confirm({
+    title: 'Leave this match?', message: 'You will lose your place in the room.',
+    ok: 'Leave', destructive: true,
+  });
+  if (ok) leaveRoom();
+}
+
+function leaveRoom() {
+  clearInterval(S.stateTimer);
+  clearInterval(S.timerId);
+  mq.close();
+  S.role = null;
+  S.phase = 'home';
+  S.topic = null;
+  $('#countdown').hidden = true;
+  show('home');
+  renderStats();
+}
+
+const WEB_LINK = 'https://2881a02a4ff548.app.lhr.life';
+function inviteLink() {
+  const base = window.__GH_WEB__ ? (location.origin + location.pathname) : WEB_LINK;
+  return base + '?code=' + S.code;
+}
+
+function handleIntent(it) {
+  if (!it) return;
+  const raw = [it.url, it.text].filter(Boolean).join(' ');
+  const code = it.params && it.params.code
+    ? parseCode(it.params.code)
+    : (/antigem-miniapp:\/\//i.test(raw) ? parseCode(raw) : null);
+  if (code) enterRoom(code, 'guest');
+}
+
+$('#back').addEventListener('click', () => AG.nav.back());
+$('#create-btn').addEventListener('click', () => enterRoom(newCode(), 'host'));
+$('#join-btn').addEventListener('click', () => {
+  const code = parseCode($('#join-input').value);
+  if (!code) { AG.ui.toast('Enter a 6-letter room code'); return; }
+  enterRoom(code, 'guest');
+});
+$('#invite-btn').addEventListener('click', async () => {
+  try {
+    const r = await AG.intent.send({
+      action: 'share', text: 'Join my Sudoku match! ' + inviteLink(),
+    });
+    if (r === null) AG.ui.toast('Sharing cancelled');
+  } catch (e) {
+    AG.ui.toast('Could not share: ' + e.name);
+  }
+});
+$('#copy-btn').addEventListener('click', async () => {
+  await AG.device.copy(inviteLink());
+  AG.ui.toast('Invite link copied');
+});
+$('#lobby-leave').addEventListener('click', confirmLeave);
+$('#match-leave').addEventListener('click', confirmLeave);
+$('#results-home').addEventListener('click', leaveRoom);
+$('#start-btn').addEventListener('click', () => startMatchLocal(true));
+$('#difficulty').addEventListener('click', (e) => {
+  const chip = e.target.closest('.ag-chip');
+  if (!chip || S.role !== 'host' || S.phase !== 'lobby') return;
+  S.diff = chip.dataset.diff;
+  renderLobby();
+  publishState();
+});
+$('#board').addEventListener('click', (e) => {
+  const cell = e.target.closest('.cell');
+  if (!cell || !S.puzzle) return;
+  if (Date.now() < S.startAt) { AG.ui.toast('Wait for the countdown'); return; }
+  S.selected = Number(cell.dataset.i);
+  renderBoard();
+});
+$('#numpad').addEventListener('click', (e) => {
+  const btn = e.target.closest('.num');
+  if (!btn || !S.puzzle || S.selected < 0) {
+    if (btn) AG.ui.toast('Select a cell first');
+    return;
+  }
+  if (Date.now() < S.startAt) return;
+  if (S.puzzle.given[S.selected]) { AG.ui.toast('That number is given'); return; }
+  const n = Number(btn.dataset.n);
+  S.board[S.selected] = n;
+  AG.device.haptic('light');
+  const progress = S.board.filter(Boolean).length;
+  if (S.players[S.me.id]) S.players[S.me.id].progress = progress;
+  send({ t: 'move', index: S.selected, value: n, progress });
+  renderBoard();
+  renderStandings();
+  checkSolved();
+});
+$('#rematch-btn').addEventListener('click', () => {
+  if (S.role === 'host') enterRoom(newCode(), 'host');
+  else { leaveRoom(); AG.ui.toast('Ask the host to start a new match'); }
+});
+
+AG.onBack(() => {
+  if (S.view === 'match' || S.view === 'lobby') { confirmLeave(); return true; }
+  if (S.view === 'results') { leaveRoom(); return true; }
+  return false;
+});
+AG.on('intent', handleIntent);
+if (AG.intent && AG.intent.current) handleIntent(AG.intent.current);
+
+renderStats();
+
+</script></body>
+</html>
