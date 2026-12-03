@@ -86,6 +86,18 @@ button:disabled{opacity:.5}
 #standings li, #result-list li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; }
 .rank { width: 24px; font-weight: 700; color: var(--ag-primary); }
 .result-hero { padding: 20px; text-align: center; margin-top: 8px; }
+#game-list { display: flex; flex-direction: column; gap: 12px; }
+.board.chess { grid-template-columns: repeat(8, 1fr); }
+.chess-cell { font-size: clamp(22px, 7vw, 40px); display: grid; place-items: center; }
+.chess-cell.light { background: var(--ag-surface-container-high); }
+.chess-cell.dark { background: var(--ag-surface-container-lowest); }
+.chess-cell.white-piece { color: #F3EDE3; text-shadow: 0 1px 2px #0009; }
+.chess-cell.black-piece { color: #1A1714; text-shadow: 0 1px 0 #fff6; }
+.chess-cell.hint::after { content: ''; width: 22%; height: 22%; border-radius: 50%; background: var(--ag-primary); opacity: .75; }
+.chess-cell.sel { background: var(--ag-primary-container); outline: 2px solid var(--ag-primary); outline-offset: -2px; }
+.chess-bar { justify-content: space-between; margin-bottom: 10px; }
+.promo { margin: 12px 0; padding: 12px; border-radius: 16px; background: var(--ag-surface-container-high); }
+.promo .ag-row { flex-wrap: wrap; margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .view.is-active { animation: none; } }
 </style></head>
 <body>
@@ -106,14 +118,7 @@ button:disabled{opacity:.5}
         </div>
       </div>
       <h2 class="ag-section">Games</h2>
-      <button class="ag-card ag-card-filled game-card ag-clickable" id="create-btn">
-        <div class="game-icon">9</div>
-        <div class="ag-item-body">
-          <span class="ag-item-title">Sudoku</span>
-          <span class="ag-item-sub">Race to solve the same 9×9 grid</span>
-        </div>
-        <span class="ag-item-trail">›</span>
-      </button>
+      <div id="game-list"></div>
       <h2 class="ag-section">Have a code?</h2>
       <div class="ag-card ag-card-outlined join-card">
         <label class="ag-field">
@@ -158,8 +163,12 @@ button:disabled{opacity:.5}
     <section class="view" id="view-match">
       <div class="match-top">
         <div><div class="ag-caption ag-muted">TIME</div><div class="ag-title mono" id="timer">0:00</div></div>
-        <div><div class="ag-caption ag-muted">YOU</div><div class="ag-title mono" id="my-progress">0/81</div></div>
+        <div><div class="ag-caption ag-muted" id="my-label">YOU</div><div class="ag-title mono" id="my-progress">0/81</div></div>
         <button class="ag-btn ag-btn-sm ag-btn-outlined" id="match-leave">Leave</button>
+      </div>
+      <div class="ag-row chess-bar" id="chess-bar" hidden>
+        <span class="ag-grow" id="chess-turn">White to move</span>
+        <button class="ag-btn ag-btn-sm ag-btn-outlined" id="resign-btn">Resign</button>
       </div>
       <div class="countdown" id="countdown" hidden>3</div>
       <div class="board-wrap"><div class="board" id="board"></div></div>
@@ -174,6 +183,15 @@ button:disabled{opacity:.5}
         <button class="ag-btn ag-btn-tonal num" data-n="8">8</button>
         <button class="ag-btn ag-btn-tonal num" data-n="9">9</button>
         <button class="ag-btn ag-btn-outlined num" data-n="0">✕</button>
+      </div>
+      <div class="promo" id="promo" hidden>
+        <div class="ag-caption">Promote to</div>
+        <div class="ag-row">
+          <button class="ag-btn ag-btn-tonal" data-promo="q">♕ Queen</button>
+          <button class="ag-btn ag-btn-tonal" data-promo="r">♖ Rook</button>
+          <button class="ag-btn ag-btn-tonal" data-promo="b">♗ Bishop</button>
+          <button class="ag-btn ag-btn-tonal" data-promo="n">♘ Knight</button>
+        </div>
       </div>
       <h2 class="ag-section">Live standings</h2>
       <ul class="ag-list ag-plain" id="standings"></ul>
@@ -474,6 +492,254 @@ function generate(seed, difficulty) {
   };
 }
 
+// Real chess rules, no dependencies. Board: 64 chars, index = rank * 8 + file.
+// Uppercase = white, lowercase = black, '.' = empty. Rank 0 is black's back rank.
+
+const START = [
+  'r', 'n', 'b', 'q', 'k', 'b', 'n', 'r',
+  'p', 'p', 'p', 'p', 'p', 'p', 'p', 'p',
+  '.', '.', '.', '.', '.', '.', '.', '.',
+  '.', '.', '.', '.', '.', '.', '.', '.',
+  '.', '.', '.', '.', '.', '.', '.', '.',
+  '.', '.', '.', '.', '.', '.', '.', '.',
+  'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P',
+  'R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R',
+];
+
+function colorOf(p) {
+  return !p || p === '.' ? null : (p === p.toUpperCase() ? 'w' : 'b');
+}
+function other(c) { return c === 'w' ? 'b' : 'w'; }
+function inside(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+function square(r, c) { return r * 8 + c; }
+
+function initialState() {
+  return {
+    board: START.slice(),
+    turn: 'w',
+    castling: { wK: true, wQ: true, bK: true, bQ: true },
+    ep: -1,
+    halfmove: 0,
+    plies: 0,
+  };
+}
+
+const KNIGHT = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const KING = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+const BISHOP = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+const ROOK = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const QUEEN = BISHOP.concat(ROOK);
+
+function pushPromotions(list, to, ep) {
+  for (const p of ['q', 'r', 'b', 'n']) list.push({ to, promo: p, ep: !!ep });
+}
+
+function pseudoMoves(st, from) {
+  const p = st.board[from];
+  if (!p || p === '.') return [];
+  const side = colorOf(p);
+  const r = from >> 3, c = from & 7;
+  const lower = p.toLowerCase();
+  const list = [];
+  const add = (rr, cc) => {
+    if (!inside(rr, cc)) return;
+    const to = square(rr, cc);
+    const target = st.board[to];
+    if (target === '.' || colorOf(target) !== side) list.push({ to });
+  };
+
+  if (lower === 'p') {
+    const dir = side === 'w' ? -1 : 1;
+    const home = side === 'w' ? 6 : 1;
+    const last = side === 'w' ? 0 : 7;
+    const one = r + dir;
+    if (inside(one, c) && st.board[square(one, c)] === '.') {
+      if (one === last) pushPromotions(list, square(one, c), false);
+      else {
+        list.push({ to: square(one, c) });
+        const two = r + 2 * dir;
+        if (r === home && inside(two, c) && st.board[square(two, c)] === '.') list.push({ to: square(two, c) });
+      }
+    }
+    for (const dc of [-1, 1]) {
+      if (!inside(one, c + dc)) continue;
+      const to = square(one, c + dc);
+      const target = st.board[to];
+      if ((target !== '.' && colorOf(target) !== side) || to === st.ep) {
+        if (one === last) pushPromotions(list, to, to === st.ep && target === '.');
+        else list.push({ to, ep: to === st.ep && target === '.' });
+      }
+    }
+  } else if (lower === 'n') {
+    for (const [dr, dc] of KNIGHT) add(r + dr, c + dc);
+  } else if (lower === 'k') {
+    for (const [dr, dc] of KING) add(r + dr, c + dc);
+    const home = side === 'w' ? 7 : 0;
+    if (from === square(home, 4) && !isAttacked(st, from, other(side))) {
+      const k = side === 'w' ? 'wK' : 'bK';
+      const q = side === 'w' ? 'wQ' : 'bQ';
+      const foe = other(side);
+      if (st.castling[k] && st.board[square(home, 5)] === '.' && st.board[square(home, 6)] === '.' &&
+          !isAttacked(st, square(home, 5), foe) && !isAttacked(st, square(home, 6), foe)) {
+        list.push({ to: square(home, 6), castle: true });
+      }
+      if (st.castling[q] && st.board[square(home, 3)] === '.' && st.board[square(home, 2)] === '.' &&
+          st.board[square(home, 1)] === '.' && !isAttacked(st, square(home, 3), foe) &&
+          !isAttacked(st, square(home, 2), foe)) {
+        list.push({ to: square(home, 2), castle: true });
+      }
+    }
+  } else {
+    const dirs = lower === 'b' ? BISHOP : lower === 'r' ? ROOK : QUEEN;
+    for (const [dr, dc] of dirs) {
+      let rr = r + dr, cc = c + dc;
+      while (inside(rr, cc)) {
+        const to = square(rr, cc);
+        if (st.board[to] !== '.') {
+          if (colorOf(st.board[to]) !== side) list.push({ to });
+          break;
+        }
+        list.push({ to });
+        rr += dr; cc += dc;
+      }
+    }
+  }
+  return list;
+}
+
+function isAttacked(st, sq, bySide) {
+  const tr = sq >> 3, tc = sq & 7;
+  for (let i = 0; i < 64; i++) {
+    const p = st.board[i];
+    if (!p || p === '.' || colorOf(p) !== bySide) continue;
+    const r = i >> 3, c = i & 7;
+    const lower = p.toLowerCase();
+    if (lower === 'p') {
+      const dir = bySide === 'w' ? -1 : 1;
+      if (r + dir === tr && Math.abs(c - tc) === 1) return true;
+      continue;
+    }
+    if (lower === 'n') {
+      for (const [dr, dc] of KNIGHT) if (r + dr === tr && c + dc === tc) return true;
+      continue;
+    }
+    if (lower === 'k') {
+      for (const [dr, dc] of KING) if (r + dr === tr && c + dc === tc) return true;
+      continue;
+    }
+    const dirs = lower === 'b' ? BISHOP : lower === 'r' ? ROOK : QUEEN;
+    for (const [dr, dc] of dirs) {
+      let rr = r + dr, cc = c + dc;
+      while (inside(rr, cc)) {
+        const to = square(rr, cc);
+        if (to === sq) return true;
+        if (st.board[to] !== '.') break;
+        rr += dr; cc += dc;
+      }
+    }
+  }
+  return false;
+}
+
+function isCheck(st, side) {
+  const king = side === 'w' ? 'K' : 'k';
+  const sq = st.board.indexOf(king);
+  return sq >= 0 && isAttacked(st, sq, other(side));
+}
+
+function applyMove(st, move) {
+  const n = {
+    board: st.board.slice(),
+    turn: st.turn,
+    castling: Object.assign({}, st.castling),
+    ep: -1,
+    halfmove: st.halfmove,
+    plies: st.plies + 1,
+  };
+  const p = n.board[move.from];
+  const side = colorOf(p);
+  const captured = n.board[move.to] !== '.' || !!move.ep;
+  n.board[move.from] = '.';
+  if (move.ep) {
+    const taken = move.to + (side === 'w' ? 8 : -8);
+    if (taken >= 0 && taken < 64) n.board[taken] = '.';
+  }
+  if (move.castle) {
+    const home = side === 'w' ? 7 : 0;
+    if (move.to === square(home, 6)) {
+      n.board[square(home, 5)] = n.board[square(home, 7)];
+      n.board[square(home, 7)] = '.';
+    } else if (move.to === square(home, 2)) {
+      n.board[square(home, 3)] = n.board[square(home, 0)];
+      n.board[square(home, 0)] = '.';
+    }
+  }
+  n.board[move.to] = move.promo ? (side === 'w' ? move.promo.toUpperCase() : move.promo) : p;
+  if (p === 'K') { n.castling.wK = false; n.castling.wQ = false; }
+  if (p === 'k') { n.castling.bK = false; n.castling.bQ = false; }
+  if (move.from === 56 || move.to === 56) n.castling.wQ = false;
+  if (move.from === 63 || move.to === 63) n.castling.wK = false;
+  if (move.from === 0 || move.to === 0) n.castling.bQ = false;
+  if (move.from === 7 || move.to === 7) n.castling.bK = false;
+  if (p.toLowerCase() === 'p' && Math.abs(move.to - move.from) === 16) n.ep = (move.from + move.to) / 2;
+  n.halfmove = (p.toLowerCase() === 'p' || captured) ? 0 : n.halfmove + 1;
+  n.turn = other(side);
+  return n;
+}
+
+function legalMoves(st, from) {
+  const p = st.board[from];
+  if (!p || p === '.') return [];
+  const side = colorOf(p);
+  return pseudoMoves(st, from).filter((mv) => {
+    const next = applyMove(st, Object.assign({ from }, mv));
+    return !isCheck(next, side);
+  });
+}
+
+function allLegal(st, side) {
+  const out = [];
+  for (let i = 0; i < 64; i++) {
+    if (colorOf(st.board[i]) !== side) continue;
+    for (const mv of legalMoves(st, i)) out.push(Object.assign({ from: i }, mv));
+  }
+  return out;
+}
+
+function insufficient(st) {
+  const minors = [];
+  for (const p of st.board) {
+    if (p === '.' || p.toLowerCase() === 'k') continue;
+    minors.push(p.toLowerCase());
+    if (minors.length > 1) return false;
+  }
+  return minors.length === 0 || minors[0] === 'b' || minors[0] === 'n';
+}
+
+function status(st) {
+  if (allLegal(st, st.turn).length === 0) {
+    const mate = isCheck(st, st.turn);
+    return { over: true, winner: mate ? other(st.turn) : null, reason: mate ? 'checkmate' : 'stalemate' };
+  }
+  if (st.halfmove >= 100 || insufficient(st)) return { over: true, winner: null, reason: 'draw' };
+  return { over: false, winner: null, reason: null };
+}
+
+function serialize(st) {
+  return {
+    board: st.board.join(''), turn: st.turn, castling: Object.assign({}, st.castling),
+    ep: st.ep, halfmove: st.halfmove, plies: st.plies,
+  };
+}
+
+function deserialize(o) {
+  return {
+    board: o.board.split(''), turn: o.turn,
+    castling: Object.assign({ wK: true, wQ: true, bK: true, bQ: true }, o.castling),
+    ep: o.ep, halfmove: o.halfmove, plies: o.plies,
+  };
+}
+
 
 const _events = {};
 window.__GH_WEB__ = true;
@@ -521,12 +787,18 @@ const ID = 'com.antigem.gamehub';
 const BROKER = 'wss://broker.emqx.io:8084/mqtt';
 const COLORS = ['#6750A4', '#00796B', '#C62828', '#1565C0', '#EF6C00', '#6A1B9A', '#2E7D32', '#8E24AA'];
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const GAMES = [
+  { id: 'sudoku', name: 'Sudoku', desc: 'Race to solve the same 9×9 grid', icon: '9' },
+  { id: 'chess', name: 'Chess', desc: 'Head-to-head, white vs black', icon: '♞' },
+];
 const $ = (sel) => document.querySelector(sel);
 
 const S = {
   view: 'home', role: null, code: null, topic: null, diff: 'medium',
+  game: AG.storage.get('last_game', 'sudoku'),
   me: null, players: {}, phase: 'home', seed: 0, startAt: 0, winner: null,
   puzzle: null, board: null, selected: -1, solved: false, counted: false,
+  chess: null, chessSel: -1, promo: null, endReason: null,
   timerId: 0, stateTimer: 0, leaveToken: 0, leftEarly: null,
 };
 let stats = AG.storage.get('stats', { played: 0, wins: 0 });
@@ -568,7 +840,7 @@ function show(view) {
   document.querySelectorAll('.view').forEach((el) => {
     el.classList.toggle('is-active', el.id === 'view-' + view);
   });
-  $('#title').textContent = { home: 'GameHub', lobby: 'Match lobby', match: 'Sudoku', results: 'Results' }[view] || 'GameHub';
+  $('#title').textContent = { home: 'GameHub', lobby: 'Match lobby', match: (S.game === 'chess' ? 'Chess' : 'Sudoku'), results: 'Results' }[view] || 'GameHub';
   $('#back').hidden = view === 'home';
 }
 
@@ -576,6 +848,15 @@ function renderStats() {
   $('#stats').innerHTML =
     '<div class="stat"><b>' + stats.played + '</b><span class="ag-caption">matches</span></div>' +
     '<div class="stat"><b>' + stats.wins + '</b><span class="ag-caption">wins</span></div>';
+}
+
+function renderGames() {
+  $('#game-list').innerHTML = GAMES.map((g) =>
+    '<button class="ag-card ag-card-filled game-card ag-clickable" data-game="' + g.id + '">' +
+    '<div class="game-icon">' + g.icon + '</div>' +
+    '<div class="ag-item-body"><span class="ag-item-title">' + g.name + '</span>' +
+    '<span class="ag-item-sub">' + g.desc + '</span></div>' +
+    '<span class="ag-item-trail">›</span></button>').join('');
 }
 
 function newCode() {
@@ -618,19 +899,22 @@ function addPlayer(id, data) {
 }
 
 function send(msg) {
-  const full = Object.assign({ v: 1, g: 'sudoku', from: S.me && S.me.id, ts: Date.now() }, msg);
+  const full = Object.assign({ v: 1, g: S.game, from: S.me && S.me.id, ts: Date.now() }, msg);
   return mq.publish(full);
 }
 
 function buildState() {
-  return {
-    t: 'state', room: S.code, phase: S.phase, diff: S.diff,
+  const state = {
+    t: 'state', room: S.code, game: S.game, phase: S.phase, diff: S.diff,
     seed: S.seed, startAt: S.startAt, winner: S.winner, left: S.leftEarly,
+    endReason: S.endReason,
     players: Object.values(S.players).map((p) => ({
-      id: p.id, name: p.name, color: p.color,
+      id: p.id, name: p.name, color: p.color, side: p.side || null,
       progress: p.progress || 0, solved: !!p.solved, time: p.time || 0,
     })),
   };
+  if (S.game === 'chess' && S.chess) state.chess = serialize(S.chess);
+  return state;
 }
 
 function publishState() {
@@ -638,14 +922,15 @@ function publishState() {
 }
 
 function onMessage(m) {
-  if (!m || m.g !== 'sudoku' || m.from === (S.me && S.me.id)) return;
+  if (!m || m.g !== S.game || m.from === (S.me && S.me.id)) return;
   if (m.t === 'hello') {
+    const side = S.game === 'chess' ? (S.role === 'host' ? (Object.keys(S.players).length > 1 ? null : 'b') : null) : null;
     if (S.role === 'host') {
-      addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4' });
+      addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4', side: side || m.side || null });
       publishState();
       AG.ui.toast((m.name || 'A player') + ' joined');
     } else if (!S.players[m.from]) {
-      addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4' });
+      addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4', side: m.side || null });
       renderLobby();
     }
     return;
@@ -674,6 +959,30 @@ function onMessage(m) {
     }
     return;
   }
+  if (m.t === 'result') {
+    S.winner = m.winner || null;
+    S.endReason = m.reason || null;
+    S.phase = 'finished';
+    finishLocal();
+    return;
+  }
+  if (S.game === 'chess' && m.t === 'move' && S.phase === 'playing' && S.chess) {
+    const mv = { from: m.fromSq, to: m.toSq, promo: m.promo, ep: !!m.ep, castle: !!m.castle };
+    const piece = S.chess.board[mv.from];
+    if (colorOf(piece) === S.chess.turn && legalMoves(S.chess, mv.from).some((x) => x.to === mv.to)) {
+      S.chess = applyMove(S.chess, mv);
+      S.chessSel = -1;
+      renderChess();
+      checkChessEnd();
+    }
+    return;
+  }
+  if (m.t === 'resign' && S.game === 'chess' && S.phase === 'playing') {
+    const loser = Object.values(S.players).find((p) => p.side && p.id === m.from);
+    const winnerSide = loser ? (loser.side === 'w' ? 'b' : 'w') : null;
+    endChess(winnerSide, loser ? (loser.name + ' resigned') : 'Resignation');
+    return;
+  }
   if (S.role !== 'host') return;
   if (m.t === 'move') {
     const p = S.players[m.from];
@@ -697,12 +1006,14 @@ function onMessage(m) {
 function applyState(m) {
   if (S.role !== 'guest') return;
   if (m.room && m.room !== S.code) return;
+  if (m.game && m.game !== S.game) return;
   S.diff = m.diff || S.diff;
   if (typeof m.seed === 'number' && m.seed !== S.seed) {
     S.seed = m.seed >>> 0;
     S.puzzle = null;
     S.board = null;
   }
+  if (S.game === 'chess' && m.chess && (!S.chess || m.chess.plies > S.chess.plies)) S.chess = deserialize(m.chess);
   const players = m.players || [];
   S.players = {};
   players.forEach((p) => addPlayer(p.id, p));
@@ -714,26 +1025,32 @@ function applyState(m) {
   S.startAt = m.startAt || S.startAt;
   S.winner = m.winner || null;
   S.leftEarly = m.left || S.leftEarly;
-  if (S.phase === 'playing' && (wasPhase !== 'playing' || S.view === 'lobby' || S.view === 'home' || !S.puzzle)) {
+  S.endReason = m.endReason || S.endReason;
+  if (S.phase === 'playing' && (wasPhase !== 'playing' || S.view === 'lobby' || S.view === 'home' ||
+      (S.game === 'sudoku' && !S.puzzle) || (S.game === 'chess' && !S.chess))) {
     startMatchLocal(false);
   } else if (S.phase === 'finished') {
+    if (S.game === 'chess' && S.chess) renderChess();
     finishLocal();
   }
   renderLobby();
   renderStandings();
 }
 
-async function enterRoom(code, role) {
+async function enterRoom(code, role, game) {
   clearInterval(S.stateTimer);
   clearInterval(S.timerId);
   const name = await nickname();
+  S.game = game || S.game || 'sudoku';
+  AG.storage.set('last_game', S.game);
   S.role = role;
   S.code = code.toUpperCase();
-  S.topic = 'gamehub/v1/sudoku/' + S.code;
+  S.topic = 'gamehub/v1/' + S.game + '/' + S.code;
   S.me = {
     id: 'p_' + Math.random().toString(16).slice(2, 10),
     name,
     color: COLORS[Math.floor(Math.random() * COLORS.length)],
+    side: S.game === 'chess' ? (role === 'host' ? 'w' : 'b') : null,
   };
   S.players = {};
   addPlayer(S.me.id, S.me);
@@ -742,10 +1059,14 @@ async function enterRoom(code, role) {
   S.puzzle = null;
   S.board = null;
   S.selected = -1;
+  S.chess = null;
+  S.chessSel = -1;
+  S.promo = null;
   S.winner = null;
   S.solved = false;
   S.counted = false;
   S.leftEarly = null;
+  S.endReason = null;
   S.leaveToken++;
   S.startAt = 0;
   $('#room-code').textContent = S.code;
@@ -780,7 +1101,18 @@ function renderLobby() {
 async function startMatchLocal(host) {
   if (host && S.role !== 'host') return;
   show('match');
-  if (!S.puzzle || S.puzzle.seed !== S.seed || S.puzzle.difficulty !== S.diff) {
+  const chess = S.game === 'chess';
+  $('#numpad').hidden = chess;
+  $('#chess-bar').hidden = !chess;
+  $('#chess-turn').textContent = chess ? 'White to move' : '';
+  $('#promo').hidden = true;
+  if (chess) {
+    if (!S.chess || S.chess.plies === 0) S.chess = initialState();
+    S.chessSel = -1;
+    S.promo = null;
+    renderChess();
+    $('#countdown').hidden = true;
+  } else if (!S.puzzle || S.puzzle.seed !== S.seed || S.puzzle.difficulty !== S.diff) {
     $('#countdown').hidden = false;
     $('#countdown').textContent = '…';
     await new Promise((r) => setTimeout(r, 40));
@@ -792,12 +1124,14 @@ async function startMatchLocal(host) {
   }
   if (host) {
     S.phase = 'playing';
-    S.startAt = Date.now() + 4000;
+    S.startAt = chess ? Date.now() : Date.now() + 4000;
     S.winner = null;
+    S.endReason = null;
     S.counted = false;
     Object.values(S.players).forEach((p) => { p.progress = 0; p.solved = false; p.time = 0; });
     publishState();
   }
+  renderStandings();
   startTicker();
 }
 
@@ -846,6 +1180,99 @@ function renderBoard() {
   $('#my-progress').textContent = S.board.filter(Boolean).length + '/81';
 }
 
+const GLYPH = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙', k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+function chessSide() { return S.me && S.me.side; }
+
+function renderChess() {
+  if (!S.chess || S.view !== 'match') return;
+  const board = $('#board');
+  board.classList.add('chess');
+  board.innerHTML = '';
+  const flipped = chessSide() === 'b';
+  const targets = S.chessSel >= 0 ? new Set(legalMoves(S.chess, S.chessSel).map((m) => m.to)) : new Set();
+  for (let pos = 0; pos < 64; pos++) {
+    const p = flipped ? 63 - pos : pos;
+    const r = p >> 3, c = p & 7;
+    const cell = document.createElement('button');
+    cell.className = 'cell chess-cell ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+    cell.dataset.i = String(p);
+    const piece = S.chess.board[p];
+    if (piece !== '.') {
+      cell.textContent = GLYPH[piece] || piece;
+      cell.classList.add(colorOf(piece) === 'w' ? 'white-piece' : 'black-piece');
+    }
+    if (S.chessSel === p) cell.classList.add('sel');
+    else if (targets.has(p)) cell.classList.add('hint');
+    board.appendChild(cell);
+  }
+  const turn = S.chess.turn === 'w' ? 'White' : 'Black';
+  $('#chess-turn').textContent = turn + ' to move' + (chessSide() === S.chess.turn ? ' (you)' : '');
+  $('#my-progress').textContent = (chessSide() || '—').toUpperCase();
+  renderStandings();
+}
+
+function onChessCell(i) {
+  if (S.phase !== 'playing' || !S.chess || S.promo) return;
+  const side = chessSide();
+  if (!side) { AG.ui.toast('You are watching this match'); return; }
+  if (S.chess.turn !== side) { AG.ui.toast('Not your turn'); return; }
+  const piece = S.chess.board[i];
+  const moves = S.chessSel >= 0 ? legalMoves(S.chess, S.chessSel) : [];
+  const mv = moves.find((x) => x.to === i);
+  if (S.chessSel >= 0 && mv) {
+    if (mv.promo) {
+      S.promo = { from: S.chessSel, to: i, ep: mv.ep, castle: mv.castle };
+      $('#promo').hidden = false;
+      renderChess();
+    } else {
+      makeChessMove({ from: S.chessSel, to: i, ep: mv.ep, castle: mv.castle });
+    }
+    return;
+  }
+  S.chessSel = (piece !== '.' && colorOf(piece) === side) ? i : -1;
+  renderChess();
+}
+
+function makeChessMove(mv) {
+  S.chess = applyMove(S.chess, mv);
+  S.chessSel = -1;
+  S.promo = null;
+  $('#promo').hidden = true;
+  send({ t: 'move', fromSq: mv.from, toSq: mv.to, promo: mv.promo || null, ep: !!mv.ep, castle: !!mv.castle });
+  AG.device.haptic('light');
+  renderChess();
+  checkChessEnd();
+}
+
+function checkChessEnd() {
+  const st = status(S.chess);
+  if (!st.over) return;
+  const sideName = st.winner === 'w' ? 'White' : 'Black';
+  const reason = st.reason === 'checkmate' ? (sideName + ' wins by checkmate')
+    : st.reason === 'stalemate' ? 'Stalemate — draw' : 'Draw';
+  endChess(st.winner, reason);
+}
+
+function endChess(winnerSide, reason) {
+  if (S.phase === 'finished') return;
+  S.endReason = reason;
+  const winner = winnerSide ? Object.values(S.players).find((p) => p.side === winnerSide) : null;
+  S.winner = winner ? winner.id : null;
+  S.phase = 'finished';
+  send({ t: 'result', winner: S.winner, reason });
+  finishLocal();
+  if (S.role === 'host') publishState();
+}
+
+async function resignChess() {
+  const side = chessSide();
+  if (!side) return;
+  const ok = await AG.ui.confirm({ title: 'Resign?', message: 'This will end the match.', ok: 'Resign', destructive: true });
+  if (!ok) return;
+  send({ t: 'resign' });
+  endChess(side === 'w' ? 'b' : 'w', (S.me && S.me.name || 'You') + ' resigned');
+}
+
 function checkSolved() {
   if (S.solved || !S.puzzle || !S.board) return;
   for (let i = 0; i < 81; i++) if (S.board[i] !== S.puzzle.solution[i]) return;
@@ -878,12 +1305,17 @@ function ranked() {
   return list;
 }
 
+function standingText(p) {
+  if (S.game === 'chess') return p.side ? (p.side === 'w' ? 'White' : 'Black') : 'Viewer';
+  return p.solved ? fmt(p.time) : (p.progress || 0) + '/81';
+}
+
 function renderStandings() {
   $('#standings').innerHTML = ranked().map((p, i) =>
     '<li><span class="rank">' + (i + 1) + '</span>' +
     '<span class="dot" style="background:' + esc(p.color) + '"></span>' +
     '<span class="ag-grow">' + esc(p.name) + (p.id === S.me.id ? ' (you)' : '') + '</span>' +
-    '<span class="ag-caption">' + (p.solved ? fmt(p.time) : (p.progress || 0) + '/81') + '</span></li>').join('');
+    '<span class="ag-caption">' + standingText(p) + '</span></li>').join('');
 }
 
 function finishLocal() {
@@ -901,6 +1333,9 @@ function finishLocal() {
   if (S.leftEarly) {
     $('#result-title').textContent = 'Match ended';
     $('#result-sub').textContent = leaver ? (leaver.name + ' left the match.') : 'A player left the match.';
+  } else if (S.endReason) {
+    $('#result-title').textContent = S.winner === S.me.id ? 'You won!' : (S.winner ? 'You lost' : 'Draw');
+    $('#result-sub').textContent = S.endReason;
   } else {
     $('#result-title').textContent = S.winner === S.me.id ? 'You won!' : ((winner && winner.name) || 'Match over');
     $('#result-sub').textContent = S.winner === S.me.id
@@ -911,7 +1346,7 @@ function finishLocal() {
     '<li><span class="rank">' + (i + 1) + '</span>' +
     '<span class="dot" style="background:' + esc(p.color) + '"></span>' +
     '<span class="ag-grow">' + esc(p.name) + (p.id === S.me.id ? ' (you)' : '') + '</span>' +
-    '<span class="ag-caption">' + (p.solved ? fmt(p.time) : (p.progress || 0) + '/81') + '</span></li>').join('');
+    '<span class="ag-caption">' + standingText(p) + '</span></li>').join('');
   show('results');
 }
 
@@ -947,7 +1382,7 @@ function leaveRoom() {
 const WEB_LINK = 'https://jujux1.github.io/gamehub-web/';
 function inviteLink() {
   const base = window.__GH_WEB__ ? (location.origin + location.pathname) : WEB_LINK;
-  return base + '?code=' + S.code;
+  return base + '?game=' + S.game + '&code=' + S.code;
 }
 
 function handleIntent(it) {
@@ -956,20 +1391,25 @@ function handleIntent(it) {
   const code = it.params && it.params.code
     ? parseCode(it.params.code)
     : (/antigem-miniapp:\/\//i.test(raw) ? parseCode(raw) : null);
-  if (code) enterRoom(code, 'guest');
+  const game = (it.params && it.params.game) || (raw.match(/[?&]game=(sudoku|chess)/i) || [])[1];
+  if (code) enterRoom(code, 'guest', game || S.game);
 }
 
 $('#back').addEventListener('click', () => AG.nav.back());
-$('#create-btn').addEventListener('click', () => enterRoom(newCode(), 'host'));
+$('#game-list').addEventListener('click', (e) => {
+  const card = e.target.closest('[data-game]');
+  if (card) enterRoom(newCode(), 'host', card.dataset.game);
+});
 $('#join-btn').addEventListener('click', () => {
   const code = parseCode($('#join-input').value);
   if (!code) { AG.ui.toast('Enter a 6-letter room code'); return; }
-  enterRoom(code, 'guest');
+  enterRoom(code, 'guest', S.game);
 });
 $('#invite-btn').addEventListener('click', async () => {
   try {
+    const gameName = S.game === 'chess' ? 'Chess' : 'Sudoku';
     const r = await AG.intent.send({
-      action: 'share', text: 'Join my Sudoku match! ' + inviteLink(),
+      action: 'share', text: 'Join my ' + gameName + ' match! ' + inviteLink(),
     });
     if (r === null) AG.ui.toast('Sharing cancelled');
   } catch (e) {
@@ -993,11 +1433,19 @@ $('#difficulty').addEventListener('click', (e) => {
 });
 $('#board').addEventListener('click', (e) => {
   const cell = e.target.closest('.cell');
-  if (!cell || !S.puzzle) return;
+  if (!cell) return;
+  if (S.game === 'chess') { onChessCell(Number(cell.dataset.i)); return; }
+  if (!S.puzzle) return;
   if (Date.now() < S.startAt) { AG.ui.toast('Wait for the countdown'); return; }
   S.selected = Number(cell.dataset.i);
   renderBoard();
 });
+$('#promo').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-promo]');
+  if (!btn || !S.promo) return;
+  makeChessMove(Object.assign({}, S.promo, { promo: btn.dataset.promo }));
+});
+$('#resign-btn').addEventListener('click', resignChess);
 $('#numpad').addEventListener('click', (e) => {
   const btn = e.target.closest('.num');
   if (!btn || !S.puzzle || S.selected < 0) {
@@ -1017,7 +1465,7 @@ $('#numpad').addEventListener('click', (e) => {
   checkSolved();
 });
 $('#rematch-btn').addEventListener('click', () => {
-  if (S.role === 'host') enterRoom(newCode(), 'host');
+  if (S.role === 'host') enterRoom(newCode(), 'host', S.game);
   else { leaveRoom(); AG.ui.toast('Ask the host to start a new match'); }
 });
 
@@ -1029,6 +1477,7 @@ AG.onBack(() => {
 AG.on('intent', handleIntent);
 if (AG.intent && AG.intent.current) handleIntent(AG.intent.current);
 
+renderGames();
 renderStats();
 
 </script></body>
