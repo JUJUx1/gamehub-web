@@ -89,10 +89,16 @@ button:disabled{opacity:.5}
 #game-list { display: flex; flex-direction: column; gap: 12px; }
 .board.chess { grid-template-columns: repeat(8, 1fr); }
 .chess-cell { font-size: clamp(22px, 7vw, 40px); display: grid; place-items: center; }
-.chess-cell.light { background: var(--ag-surface-container-high); }
-.chess-cell.dark { background: var(--ag-surface-container-lowest); }
-.chess-cell.white-piece { color: #F3EDE3; text-shadow: 0 1px 2px #0009; }
-.chess-cell.black-piece { color: #1A1714; text-shadow: 0 1px 0 #fff6; }
+:root { --board-light: #eeecd0; --board-dark: #779952; }
+.chess-cell { position: relative; }
+.chess-cell.light { background: var(--board-light); }
+.chess-cell.dark { background: var(--board-dark); }
+.chess-cell img.piece { width: 88%; height: 88%; display: block; pointer-events: none; }
+.chess-cell .coord { position: absolute; font-size: 10px; font-weight: 700; line-height: 1; pointer-events: none; }
+.chess-cell .coord.rank { top: 3px; left: 4px; }
+.chess-cell .coord.file { bottom: 3px; right: 4px; }
+.chess-cell.light .coord { color: #779952; }
+.chess-cell.dark .coord { color: #eeecd0; }
 .chess-cell.hint::after { content: ''; width: 22%; height: 22%; border-radius: 50%; background: var(--ag-primary); opacity: .75; }
 .chess-cell.sel { background: var(--ag-primary-container); outline: 2px solid var(--ag-primary); outline-offset: -2px; }
 .chess-bar { justify-content: space-between; margin-bottom: 10px; }
@@ -1180,7 +1186,7 @@ function renderBoard() {
   $('#my-progress').textContent = S.board.filter(Boolean).length + '/81';
 }
 
-const GLYPH = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙', k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+// Pieces are drawn SVGs bundled in pieces/, not Unicode symbols.
 function chessSide() { return S.me && S.me.side; }
 
 function renderChess() {
@@ -1198,9 +1204,19 @@ function renderChess() {
     cell.dataset.i = String(p);
     const piece = S.chess.board[p];
     if (piece !== '.') {
-      cell.textContent = GLYPH[piece] || piece;
-      cell.classList.add(colorOf(piece) === 'w' ? 'white-piece' : 'black-piece');
+      const img = document.createElement('img');
+      img.className = 'piece';
+      img.src = 'pieces/' + piece + '.svg';
+      img.alt = '';
+      img.draggable = false;
+      cell.appendChild(img);
     }
+    const coord = document.createElement('span');
+    if (!flipped && c === 0) { coord.className = 'coord rank'; coord.textContent = String(8 - r); }
+    else if (!flipped && r === 7) { coord.className = 'coord file'; coord.textContent = 'abcdefgh'[c]; }
+    else if (flipped && r === 7) { coord.className = 'coord file'; coord.textContent = 'abcdefgh'[c]; }
+    else if (flipped && c === 7) { coord.className = 'coord rank'; coord.textContent = String(8 - r); }
+    if (coord.className) cell.appendChild(coord);
     if (S.chessSel === p) cell.classList.add('sel');
     else if (targets.has(p)) cell.classList.add('hint');
     board.appendChild(cell);
