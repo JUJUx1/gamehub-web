@@ -1612,7 +1612,7 @@ $('#time-choice').addEventListener('click', async (e) => {
     if (mins === null) return;
     seconds = Math.max(1, Math.min(180, Number(mins) || 5)) * 60;
   }
-  if (!seconds || seconds < 1000) return;
+  if (!seconds || seconds < 30) return;
   S.timeControl = seconds;
   AG.storage.set('chess_tc', seconds);
   renderLobby();
