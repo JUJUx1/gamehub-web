@@ -1065,7 +1065,7 @@ const S = {
   timeControl: AG.storage.get('chess_tc', 300),
   guestSide: 'b', chessClock: null, ludo: null,
   ludoCount: AG.storage.get('ludo_count', 2), ludoOrder: Ludo.orderFor(AG.storage.get('ludo_count', 2)),
-  timerId: 0, stateTimer: 0, leaveToken: 0, leftEarly: null,
+  timerId: 0, stateTimer: 0, ludoSkipTimer: 0, leaveToken: 0, leftEarly: null,
 };
 let stats = AG.storage.get('stats', { played: 0, wins: 0 });
 
@@ -1343,6 +1343,8 @@ function applyState(m) {
 async function enterRoom(code, role, game) {
   clearInterval(S.stateTimer);
   clearInterval(S.timerId);
+  clearTimeout(S.ludoSkipTimer);
+  S.ludoSkipTimer = 0;
   const name = await nickname();
   S.game = game || S.game || 'sudoku';
   AG.storage.set('last_game', S.game);
@@ -1811,7 +1813,7 @@ function renderLudo() {
   }
   const moves = Ludo.availableMoves(S.ludo);
   board.querySelectorAll('.ludo-token').forEach((el) => {
-    if (moves.includes(Number(el.dataset.token))) el.classList.add('movable');
+    if (el.classList.contains(S.ludo.turn) && moves.includes(Number(el.dataset.token))) el.classList.add('movable');
   });
   const turn = Ludo.NAMES[S.ludo.turn] || S.ludo.turn;
   const mine = ludoSide() === S.ludo.turn;
@@ -1834,10 +1836,16 @@ function rollLudo() {
   send({ t: 'roll', value });
   renderLudo();
   if (!Ludo.availableMoves(S.ludo).length) {
-    AG.ui.toast('No moves this roll');
-    S.ludo = Ludo.skipTurn(S.ludo);
-    send({ t: 'ludo-skip' });
-    renderLudo();
+    const who = (Ludo.NAMES[S.ludo.turn] || S.ludo.turn);
+    AG.ui.toast('No piece can move on a ' + value + ' — passing turn');
+    $('#ludo-status').textContent = who + ' rolled ' + value + ' — no moves, passing turn…';
+    clearTimeout(S.ludoSkipTimer);
+    S.ludoSkipTimer = setTimeout(() => {
+      if (!S.ludo || S.ludo.winner || S.ludo.dice !== value) return;
+      S.ludo = Ludo.skipTurn(S.ludo);
+      send({ t: 'ludo-skip' });
+      renderLudo();
+    }, 1400);
   }
 }
 
@@ -1972,6 +1980,8 @@ async function confirmLeave() {
 }
 
 function leaveRoom() {
+  clearTimeout(S.ludoSkipTimer);
+  S.ludoSkipTimer = 0;
   if (S.role && S.topic) {
     if (S.role === 'host' && S.phase === 'playing') {
       S.leftEarly = S.me.id;
