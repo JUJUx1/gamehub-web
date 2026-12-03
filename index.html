@@ -256,7 +256,7 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
     <section class="view" id="view-match">
       <div class="match-top">
         <div id="timer-box"><div class="ag-caption ag-muted">TIME</div><div class="ag-title mono" id="timer">0:00</div></div>
-        <div><div class="ag-caption ag-muted" id="my-label">YOU</div><div class="ag-title mono" id="my-progress">0/81</div></div>
+        <div id="my-box"><div class="ag-caption ag-muted" id="my-label">YOU</div><div class="ag-title mono" id="my-progress">0/81</div></div>
         <button class="ag-btn ag-btn-sm ag-btn-outlined" id="match-leave">Leave</button>
       </div>
       <div class="clocks" id="clocks" hidden>
@@ -1529,6 +1529,7 @@ async function startMatchLocal(host) {
   $('#chess-bar').hidden = !chess;
   $('#clocks').hidden = !chess;
   $('#timer-box').hidden = chess || ludo;
+  $('#my-box').hidden = ludo;
   $('#board-wrap').hidden = ludo;
   $('#ludo-area').hidden = !ludo;
   $('#chess-turn').textContent = chess ? 'White to move' : '';
@@ -2214,6 +2215,7 @@ if (preview === 'ludo') {
   show('match');
   $('#numpad').hidden = true;
   $('#timer-box').hidden = true;
+  $('#my-box').hidden = true;
   $('#board-wrap').hidden = true;
   $('#ludo-area').hidden = false;
   $('#clocks').hidden = true;
