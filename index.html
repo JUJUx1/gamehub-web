@@ -772,6 +772,7 @@ function deserialize(o) {
 
 
 const _events = {};
+let _backHandler = null;
 window.__GH_WEB__ = true;
 function _copy(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
@@ -801,11 +802,17 @@ window.AntiGem = {
     current: null,
     send: async (o) => { o = o || {}; if (o.text) { try { await _copy(o.text); } catch (e) {} window.AntiGem.ui.toast('Link copied - paste it into chat'); } return { to: 'android' }; },
   },
-  nav: { back() { history.back(); } },
+  nav: { back() { if (_backHandler) _backHandler(); } },
   on(ev, fn) { if (!_events[ev]) _events[ev] = []; _events[ev].push(fn); },
-  onBack() {},
+  onBack(fn) { _backHandler = fn; },
   theme: { dark: true, colors: {}, appColor: '#6750A4' },
 };
+history.replaceState({ gamehub: true }, '', location.href);
+history.pushState({ gamehub: true }, '', location.href);
+window.addEventListener('popstate', () => {
+  history.pushState({ gamehub: true }, '', location.href);
+  if (_backHandler) _backHandler();
+});
 const _qs = new URLSearchParams(location.search);
 if (_qs.get('code')) {
   window.AntiGem.intent.current = { action: 'view', url: location.href, params: { code: _qs.get('code') }, from: { id: 'link', name: 'Link' } };
