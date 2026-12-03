@@ -1038,7 +1038,7 @@ window.addEventListener('popstate', () => {
 });
 const _qs = new URLSearchParams(location.search);
 if (_qs.get('code')) {
-  window.AntiGem.intent.current = { action: 'view', url: location.href, params: { code: _qs.get('code') }, from: { id: 'link', name: 'Link' } };
+  window.AntiGem.intent.current = { action: 'view', url: location.href, params: { code: _qs.get('code'), game: _qs.get('game') }, from: { id: 'link', name: 'Link' } };
 }
 
 
@@ -2014,7 +2014,7 @@ function handleIntent(it) {
   const code = it.params && it.params.code
     ? parseCode(it.params.code)
     : (/antigem-miniapp:\/\//i.test(raw) ? parseCode(raw) : null);
-  const game = (it.params && it.params.game) || (raw.match(/[?&]game=(sudoku|chess)/i) || [])[1];
+  const game = (it.params && it.params.game) || (raw.match(/[?&]game=(sudoku|chess|ludo)/i) || [])[1];
   if (code) enterRoom(code, 'guest', game || S.game);
 }
 
