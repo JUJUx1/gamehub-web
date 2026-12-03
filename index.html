@@ -527,7 +527,7 @@ const S = {
   view: 'home', role: null, code: null, topic: null, diff: 'medium',
   me: null, players: {}, phase: 'home', seed: 0, startAt: 0, winner: null,
   puzzle: null, board: null, selected: -1, solved: false, counted: false,
-  timerId: 0, stateTimer: 0,
+  timerId: 0, stateTimer: 0, leaveToken: 0, leftEarly: null,
 };
 let stats = AG.storage.get('stats', { played: 0, wins: 0 });
 
@@ -625,7 +625,7 @@ function send(msg) {
 function buildState() {
   return {
     t: 'state', room: S.code, phase: S.phase, diff: S.diff,
-    seed: S.seed, startAt: S.startAt, winner: S.winner,
+    seed: S.seed, startAt: S.startAt, winner: S.winner, left: S.leftEarly,
     players: Object.values(S.players).map((p) => ({
       id: p.id, name: p.name, color: p.color,
       progress: p.progress || 0, solved: !!p.solved, time: p.time || 0,
@@ -652,6 +652,26 @@ function onMessage(m) {
   }
   if (m.t === 'state') {
     applyState(m);
+    return;
+  }
+  if (m.t === 'leave') {
+    const who = m.from;
+    if (S.role === 'host') {
+      if (S.players[who]) S.players[who].left = true;
+      if (S.phase === 'playing') {
+        S.leftEarly = who;
+        S.phase = 'finished';
+        S.winner = null;
+        finishLocal();
+      }
+      publishState();
+    } else if (S.phase === 'playing' || S.phase === 'finished') {
+      if (!S.leftEarly) {
+        S.leftEarly = who;
+        S.phase = 'finished';
+        finishLocal();
+      }
+    }
     return;
   }
   if (S.role !== 'host') return;
@@ -693,6 +713,7 @@ function applyState(m) {
   S.phase = m.phase || 'lobby';
   S.startAt = m.startAt || S.startAt;
   S.winner = m.winner || null;
+  S.leftEarly = m.left || S.leftEarly;
   if (S.phase === 'playing' && (wasPhase !== 'playing' || S.view === 'lobby' || S.view === 'home' || !S.puzzle)) {
     startMatchLocal(false);
   } else if (S.phase === 'finished') {
@@ -724,6 +745,8 @@ async function enterRoom(code, role) {
   S.winner = null;
   S.solved = false;
   S.counted = false;
+  S.leftEarly = null;
+  S.leaveToken++;
   S.startAt = 0;
   $('#room-code').textContent = S.code;
   $('#host-controls').hidden = role !== 'host';
@@ -874,10 +897,16 @@ function finishLocal() {
   AG.storage.set('stats', stats);
   renderStats();
   const winner = S.players[S.winner];
-  $('#result-title').textContent = S.winner === S.me.id ? 'You won!' : ((winner && winner.name) || 'Match over');
-  $('#result-sub').textContent = S.winner === S.me.id
-    ? 'First solved in ' + fmt(S.board && S.solved ? Math.max(0, Date.now() - S.startAt) : 0)
-    : 'Better luck in the next one.';
+  const leaver = S.players[S.leftEarly];
+  if (S.leftEarly) {
+    $('#result-title').textContent = 'Match ended';
+    $('#result-sub').textContent = leaver ? (leaver.name + ' left the match.') : 'A player left the match.';
+  } else {
+    $('#result-title').textContent = S.winner === S.me.id ? 'You won!' : ((winner && winner.name) || 'Match over');
+    $('#result-sub').textContent = S.winner === S.me.id
+      ? 'First solved in ' + fmt(S.board && S.solved ? Math.max(0, Date.now() - S.startAt) : 0)
+      : 'Better luck in the next one.';
+  }
   $('#result-list').innerHTML = ranked().map((p, i) =>
     '<li><span class="rank">' + (i + 1) + '</span>' +
     '<span class="dot" style="background:' + esc(p.color) + '"></span>' +
@@ -895,9 +924,18 @@ async function confirmLeave() {
 }
 
 function leaveRoom() {
+  if (S.role && S.topic) {
+    if (S.role === 'host' && S.phase === 'playing') {
+      S.leftEarly = S.me.id;
+      S.phase = 'finished';
+      publishState();
+    }
+    send({ t: 'leave' });
+  }
   clearInterval(S.stateTimer);
   clearInterval(S.timerId);
-  mq.close();
+  const token = ++S.leaveToken;
+  setTimeout(() => { if (token === S.leaveToken) mq.close(); }, 200);
   S.role = null;
   S.phase = 'home';
   S.topic = null;
@@ -906,7 +944,7 @@ function leaveRoom() {
   renderStats();
 }
 
-const WEB_LINK = 'https://2881a02a4ff548.app.lhr.life';
+const WEB_LINK = 'https://jujux1.github.io/gamehub-web/';
 function inviteLink() {
   const base = window.__GH_WEB__ ? (location.origin + location.pathname) : WEB_LINK;
   return base + '?code=' + S.code;
