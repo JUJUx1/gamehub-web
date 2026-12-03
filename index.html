@@ -211,7 +211,7 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
 
     <section class="view" id="view-match">
       <div class="match-top">
-        <div><div class="ag-caption ag-muted">TIME</div><div class="ag-title mono" id="timer">0:00</div></div>
+        <div id="timer-box"><div class="ag-caption ag-muted">TIME</div><div class="ag-title mono" id="timer">0:00</div></div>
         <div><div class="ag-caption ag-muted" id="my-label">YOU</div><div class="ag-title mono" id="my-progress">0/81</div></div>
         <button class="ag-btn ag-btn-sm ag-btn-outlined" id="match-leave">Leave</button>
       </div>
@@ -990,6 +990,8 @@ function onMessage(m) {
     const side = (S.game === 'chess' && S.role === 'host') ? S.guestSide : null;
     if (S.role === 'host') {
       addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4', side });
+      renderLobby();
+      renderStandings();
       publishState();
       AG.ui.toast((m.name || 'A player') + ' joined');
     } else if (!S.players[m.from]) {
@@ -1006,6 +1008,8 @@ function onMessage(m) {
     const who = m.from;
     if (S.role === 'host') {
       if (S.players[who]) S.players[who].left = true;
+      renderLobby();
+      renderStandings();
       if (S.phase === 'playing') {
         S.leftEarly = who;
         S.phase = 'finished';
@@ -1034,7 +1038,9 @@ function onMessage(m) {
     const piece = S.chess.board[mv.from];
     if (colorOf(piece) === S.chess.turn && legalMoves(S.chess, mv.from).some((x) => x.to === mv.to)) {
       tickChessClock();
+      const captured = S.chess.board[mv.to] !== '.' || !!mv.ep;
       S.chess = applyMove(S.chess, mv);
+      playChessSound(isCheck(S.chess, S.chess.turn) ? 'check' : (captured ? 'capture' : 'move'));
       if (S.chessClock) {
         if (typeof m.wLeft === 'number') S.chessClock.w = m.wLeft;
         if (typeof m.bLeft === 'number') S.chessClock.b = m.bLeft;
@@ -1202,6 +1208,7 @@ async function startMatchLocal(host) {
   $('#numpad').hidden = chess;
   $('#chess-bar').hidden = !chess;
   $('#clocks').hidden = !chess;
+  $('#timer-box').hidden = chess;
   $('#chess-turn').textContent = chess ? 'White to move' : '';
   $('#my-label').textContent = chess ? 'SIDE' : 'YOU';
   $('#promo').hidden = true;
@@ -1289,6 +1296,41 @@ function renderBoard() {
     board.appendChild(cell);
   }
   $('#my-progress').textContent = S.board.filter(Boolean).length + '/81';
+}
+
+let _audio = null;
+function playChessSound(kind) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!_audio) _audio = new Ctx();
+    if (_audio.state === 'suspended') _audio.resume();
+    const t = _audio.currentTime;
+    let freq = 330, dur = 0.09, vol = 0.09;
+    if (kind === 'capture') { freq = 190; dur = 0.12; vol = 0.13; }
+    if (kind === 'check') { freq = 520; dur = 0.14; vol = 0.11; }
+    if (kind === 'end') { freq = 660; dur = 0.22; vol = 0.10; }
+    const osc = _audio.createOscillator();
+    const gain = _audio.createGain();
+    osc.type = kind === 'capture' ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.6), t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain); gain.connect(_audio.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+    if (kind === 'capture') {
+      const len = Math.floor(_audio.sampleRate * 0.04);
+      const buf = _audio.createBuffer(1, len, _audio.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = _audio.createBufferSource();
+      const g2 = _audio.createGain();
+      g2.gain.value = 0.05;
+      src.buffer = buf; src.connect(g2); g2.connect(_audio.destination); src.start(t);
+    }
+  } catch (e) { /* audio is cosmetic */ }
 }
 
 // Pieces are drawn SVGs bundled in pieces/, not Unicode symbols.
@@ -1386,7 +1428,9 @@ function onChessCell(i) {
 
 function makeChessMove(mv) {
   tickChessClock();
+  const captured = S.chess.board[mv.to] !== '.' || !!mv.ep;
   S.chess = applyMove(S.chess, mv);
+  playChessSound(isCheck(S.chess, S.chess.turn) ? 'check' : (captured ? 'capture' : 'move'));
   if (S.chessClock) S.chessClock.lastAt = Date.now();
   S.chessSel = -1;
   S.promo = null;
@@ -1414,6 +1458,7 @@ function checkChessEnd() {
 
 function endChess(winnerSide, reason) {
   if (S.phase === 'finished') return;
+  playChessSound('end');
   S.endReason = reason;
   const winner = winnerSide ? Object.values(S.players).find((p) => p.side === winnerSide) : null;
   S.winner = winner ? winner.id : null;
