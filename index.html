@@ -148,6 +148,22 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
 .ludo-token.movable { cursor: pointer; box-shadow: 0 0 0 3px var(--ag-primary); }
 .side-badge.red { background: #c62828; color: #fff; }
 .side-badge.green { background: #2e7d32; color: #fff; }
+.side-badge.yellow { background: #f9a825; color: #3a2c00; }
+.side-badge.blue { background: #1565c0; color: #fff; }
+.side-badge.purple { background: #6a1b9a; color: #fff; }
+.side-badge.orange { background: #ef6c00; color: #fff; }
+.ludo-cell.home-yellow { background: #fff176; }
+.ludo-cell.home-blue { background: #90caf9; }
+.ludo-cell.home-purple { background: #ce93d8; }
+.ludo-cell.home-orange { background: #ffcc80; }
+.ludo-cell.base-yellow { background: #f9a825; }
+.ludo-cell.base-blue { background: #1565c0; }
+.ludo-cell.base-purple { background: #6a1b9a; }
+.ludo-cell.base-orange { background: #ef6c00; }
+.ludo-token.yellow { background: #f9a825; color: #3a2c00; }
+.ludo-token.blue { background: #1565c0; }
+.ludo-token.purple { background: #6a1b9a; }
+.ludo-token.orange { background: #ef6c00; }
 @media (prefers-reduced-motion: reduce) { .view.is-active { animation: none; } }
 </style></head>
 <body>
@@ -221,8 +237,15 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
         <div class="ag-card ag-card-outlined chess-side-card" id="chess-side-card">Waiting…</div>
       </div>
       <div id="ludo-controls" hidden>
-        <h2 class="ag-section">Ludo</h2>
-        <div class="ag-card ag-card-outlined chess-side-card" id="ludo-side-card">2 players · Red vs Green</div>
+        <h2 class="ag-section">Players</h2>
+        <div class="ag-chips" id="ludo-count">
+          <button class="ag-chip" data-count="2">2</button>
+          <button class="ag-chip" data-count="3">3</button>
+          <button class="ag-chip" data-count="4">4</button>
+          <button class="ag-chip" data-count="5">5</button>
+          <button class="ag-chip" data-count="6">6</button>
+        </div>
+        <div class="ag-card ag-card-outlined chess-side-card" id="ludo-side-card">2 players</div>
       </div>
       <div class="ag-row actions">
         <button class="ag-btn" id="start-btn" hidden>Start match</button>
@@ -823,7 +846,7 @@ function deserialize(o) {
   };
 }
 
-// Two-player Ludo: Red vs Green, 4 tokens each, 52-square track + 6 home squares.
+// Ludo for 2-6 players on a 15x15 board. Four straight home lanes plus two diagonal ones.
 
 const PATH = [
   [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
@@ -840,39 +863,59 @@ const PATH = [
   [7, 0], [7, 1],
 ];
 
-const START = { red: 0, green: 26 };
 const HOME = {
   red: [[7, 2], [7, 3], [7, 4], [7, 5], [7, 6], [7, 7]],
   green: [[7, 12], [7, 11], [7, 10], [7, 9], [7, 8], [7, 7]],
+  yellow: [[2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7]],
+  blue: [[12, 7], [11, 7], [10, 7], [9, 7], [8, 7], [7, 7]],
+  purple: [[2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7]],
+  orange: [[12, 12], [11, 11], [10, 10], [9, 9], [8, 8], [7, 7]],
 };
 const BASE = {
   red: [[12, 1], [12, 3], [11, 2], [13, 2]],
   green: [[2, 13], [2, 11], [1, 12], [3, 12]],
+  yellow: [[2, 1], [2, 3], [1, 2], [3, 2]],
+  blue: [[12, 13], [12, 11], [11, 12], [13, 12]],
+  purple: [[1, 4], [2, 4], [1, 5], [2, 5]],
+  orange: [[13, 10], [12, 10], [13, 9], [12, 9]],
 };
-const COLORS = ['red', 'green'];
+const ORDER = {
+  2: ['red', 'green'],
+  3: ['red', 'yellow', 'green'],
+  4: ['red', 'yellow', 'green', 'blue'],
+  5: ['red', 'yellow', 'purple', 'green', 'blue'],
+  6: ['red', 'yellow', 'purple', 'green', 'orange', 'blue'],
+};
+const NAMES = { red: 'Red', green: 'Green', yellow: 'Yellow', blue: 'Blue', purple: 'Purple', orange: 'Orange' };
+function orderFor(count) { return ORDER[Math.max(2, Math.min(6, count || 2))].slice(); }
 
-function cellFor(color, pos) {
-  if (pos < 0) return BASE[color][pos === -1 ? 0 : 0];
-  if (pos < 52) return PATH[(START[color] + pos) % 52];
-  return HOME[color][pos - 52] || [7, 7];
+function cellFor(st, color, pos) {
+  if (pos < 0) return BASE[color][0];
+  if (pos < 52) return PATH[(st.starts[color] + pos) % 52];
+  return (HOME[color] || [])[pos - 52] || [7, 7];
+}
+function trackCell(st, color, pos) {
+  return pos >= 0 && pos < 52 ? PATH[(st.starts[color] + pos) % 52] : null;
 }
 
 function clone(st) {
+  const players = {};
+  for (const color of Object.keys(st.players)) players[color] = { tokens: st.players[color].tokens.slice() };
   return {
-    players: {
-      red: { tokens: st.players.red.tokens.slice() },
-      green: { tokens: st.players.green.tokens.slice() },
-    },
+    players, order: st.order.slice(), starts: Object.assign({}, st.starts),
     turn: st.turn, dice: st.dice, rolled: st.rolled,
     winner: st.winner, sixes: st.sixes, plies: st.plies,
   };
 }
 
-function initialState() {
-  return {
-    players: { red: { tokens: [-1, -1, -1, -1] }, green: { tokens: [-1, -1, -1, -1] } },
-    turn: 'red', dice: null, rolled: false, winner: null, sixes: 0, plies: 0,
-  };
+function initialState(count) {
+  const n = Math.max(2, Math.min(6, count || 2));
+  const order = ORDER[n].slice();
+  const starts = {};
+  order.forEach((color, i) => { starts[color] = Math.round(i * 52 / n); });
+  const players = {};
+  order.forEach((color) => { players[color] = { tokens: [-1, -1, -1, -1] }; });
+  return { players, order, starts, turn: order[0], dice: null, rolled: false, winner: null, sixes: 0, plies: 0 };
 }
 
 function roll(st, value) {
@@ -881,10 +924,6 @@ function roll(st, value) {
   n.rolled = true;
   n.plies++;
   return n;
-}
-
-function trackCell(color, pos) {
-  return pos >= 0 && pos < 52 ? PATH[(START[color] + pos) % 52] : null;
 }
 
 function availableMoves(st) {
@@ -904,16 +943,16 @@ function applyMove(st, tokenIndex) {
   const d = st.dice;
   const n = clone(st);
   const pos = n.players[color].tokens[tokenIndex];
-  const next = pos === -1 ? START[color] : pos + d;
+  const next = pos === -1 ? n.starts[color] : pos + d;
   n.players[color].tokens[tokenIndex] = next;
 
   let captured = false;
-  const cell = trackCell(color, next);
+  const cell = trackCell(n, color, next);
   if (cell) {
-    for (const foe of COLORS) {
+    for (const foe of Object.keys(n.players)) {
       if (foe === color) continue;
       n.players[foe].tokens.forEach((fp, j) => {
-        const fcell = trackCell(foe, fp);
+        const fcell = trackCell(n, foe, fp);
         if (fcell && fcell[0] === cell[0] && fcell[1] === cell[1]) {
           n.players[foe].tokens[j] = -1;
           captured = true;
@@ -929,7 +968,7 @@ function applyMove(st, tokenIndex) {
     if (n.sixes >= 3) extra = false;
   } else n.sixes = 0;
   if (!extra && !n.winner) {
-    n.turn = color === 'red' ? 'green' : 'red';
+    n.turn = n.order[(n.order.indexOf(color) + 1) % n.order.length];
     n.sixes = 0;
   }
   n.dice = null;
@@ -940,7 +979,7 @@ function applyMove(st, tokenIndex) {
 
 function skipTurn(st) {
   const n = clone(st);
-  n.turn = n.turn === 'red' ? 'green' : 'red';
+  n.turn = n.order[(n.order.indexOf(n.turn) + 1) % n.order.length];
   n.dice = null;
   n.rolled = false;
   n.sixes = 0;
@@ -948,12 +987,8 @@ function skipTurn(st) {
   return n;
 }
 
-function serialize(st) {
-  return JSON.parse(JSON.stringify(st));
-}
-function deserialize(o) {
-  return Object.assign(initialState(), JSON.parse(JSON.stringify(o)));
-}
+function serialize(st) { return JSON.parse(JSON.stringify(st)); }
+function deserialize(o) { return Object.assign(initialState(2), JSON.parse(JSON.stringify(o))); }
 
 
 const _events = {};
@@ -1025,6 +1060,7 @@ const S = {
   sideChoice: AG.storage.get('chess_side', 'random'),
   timeControl: AG.storage.get('chess_tc', 300),
   guestSide: 'b', chessClock: null, ludo: null,
+  ludoCount: AG.storage.get('ludo_count', 2), ludoOrder: Ludo.orderFor(AG.storage.get('ludo_count', 2)),
   timerId: 0, stateTimer: 0, leaveToken: 0, leftEarly: null,
 };
 let stats = AG.storage.get('stats', { played: 0, wins: 0 });
@@ -1133,6 +1169,7 @@ function buildState() {
   const state = {
     t: 'state', room: S.code, game: S.game, phase: S.phase, diff: S.diff,
     seed: S.seed, startAt: S.startAt, tc: S.timeControl,
+    ludoOrder: S.ludoOrder,
     winner: S.winner, left: S.leftEarly, endReason: S.endReason,
     players: Object.values(S.players).map((p) => ({
       id: p.id, name: p.name, color: p.color, side: p.side || null,
@@ -1151,7 +1188,12 @@ function publishState() {
 function onMessage(m) {
   if (!m || m.g !== S.game || m.from === (S.me && S.me.id)) return;
   if (m.t === 'hello') {
-    const side = (S.role === 'host' && (S.game === 'chess' || S.game === 'ludo')) ? S.guestSide : null;
+    let side = null;
+    if (S.role === 'host' && S.game === 'chess') side = S.guestSide;
+    if (S.role === 'host' && S.game === 'ludo') {
+      const taken = new Set(Object.values(S.players).map((p) => p.side));
+      side = S.ludoOrder.find((c) => !taken.has(c)) || null;
+    }
     if (S.role === 'host') {
       addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4', side });
       renderLobby();
@@ -1263,6 +1305,7 @@ function applyState(m) {
   if (m.game && m.game !== S.game) return;
   S.diff = m.diff || S.diff;
   if (typeof m.tc === 'number' && m.tc > 0) S.timeControl = m.tc;
+  if (m.ludoOrder && m.ludoOrder.length) S.ludoOrder = m.ludoOrder.slice();
   if (typeof m.seed === 'number' && m.seed !== S.seed) {
     S.seed = m.seed >>> 0;
     S.puzzle = null;
@@ -1299,6 +1342,7 @@ async function enterRoom(code, role, game) {
   const name = await nickname();
   S.game = game || S.game || 'sudoku';
   AG.storage.set('last_game', S.game);
+  if (S.game === 'ludo') S.ludoOrder = Ludo.orderFor(S.ludoCount);
   S.role = role;
   S.code = code.toUpperCase();
   S.topic = 'gamehub/v1/' + S.game + '/' + S.code;
@@ -1306,12 +1350,12 @@ async function enterRoom(code, role, game) {
     id: 'p_' + Math.random().toString(16).slice(2, 10),
     name,
     color: COLORS[Math.floor(Math.random() * COLORS.length)],
-    side: S.game === 'ludo' ? (role === 'host' ? 'red' : null)
+    side: S.game === 'ludo' ? (role === 'host' ? S.ludoOrder[0] : null)
       : S.game === 'chess'
         ? (role === 'host' ? (S.sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : S.sideChoice) : null)
         : null,
   };
-  S.guestSide = S.game === 'ludo' ? 'green' : (S.me.side === 'w' ? 'b' : 'w');
+  S.guestSide = S.game === 'ludo' ? (S.ludoOrder[1] || S.ludoOrder[0]) : (S.me.side === 'w' ? 'b' : 'w');
   S.players = {};
   addPlayer(S.me.id, S.me);
   S.phase = 'lobby';
@@ -1356,7 +1400,7 @@ function renderLobby() {
   $('#lobby-players').innerHTML = list.length
     ? list.map((p) => {
         const side = (chess || ludo) && p.side
-          ? '<span class="side-badge ' + p.side + '">' + (ludo ? (p.side === 'red' ? 'R' : 'G') : (p.side === 'w' ? 'W' : 'B')) + '</span>'
+          ? '<span class="side-badge ' + p.side + '">' + (ludo ? p.side[0].toUpperCase() : (p.side === 'w' ? 'W' : 'B')) + '</span>'
           : '';
         return '<li><span class="dot" style="background:' + esc(p.color) + '"></span>' +
           '<span class="ag-grow">' + esc(p.name) + '</span>' + side +
@@ -1382,8 +1426,22 @@ function renderLobby() {
         ? !presets.includes(S.timeControl) : Number(chip.dataset.tc) === S.timeControl);
     });
   }
+  if (ludo) {
+    const mine = ludoSide();
+    $('#ludo-side-card').textContent = 'You are ' + (Ludo.NAMES[mine] || '…') + ' · ' + S.ludoOrder.length + ' players';
+    document.querySelectorAll('#ludo-count .ag-chip').forEach((chip) => {
+      chip.disabled = S.role !== 'host';
+      chip.classList.toggle('is-selected', Number(chip.dataset.count) === S.ludoOrder.length);
+    });
+  }
+  if (ludo && S.role === 'host' && list.length < S.ludoOrder.length) {
+    $('#start-btn').disabled = true;
+  } else {
+    $('#start-btn').disabled = false;
+  }
   $('#lobby-status').textContent = S.role === 'host'
-    ? (list.length < 2 ? 'Share the invite link to bring in a friend.' : 'Ready when you are.')
+    ? (list.length < S.ludoOrder.length && ludo ? 'Waiting for ' + (S.ludoOrder.length - list.length) + ' more player(s).' :
+       list.length < 2 ? 'Share the invite link to bring in a friend.' : 'Ready when you are.')
     : 'You are in. Waiting for the host to start.';
   document.querySelectorAll('#difficulty .ag-chip').forEach((chip) => {
     chip.classList.toggle('is-selected', chip.dataset.diff === S.diff);
@@ -1405,7 +1463,7 @@ async function startMatchLocal(host) {
   $('#my-label').textContent = chess ? 'SIDE' : (ludo ? 'COLOR' : 'YOU');
   $('#promo').hidden = true;
   if (ludo) {
-    if (!S.ludo || S.ludo.plies === 0) S.ludo = Ludo.initialState();
+    if (!S.ludo || S.ludo.plies === 0) S.ludo = Ludo.initialState(S.ludoOrder.length);
     renderLudo();
     $('#countdown').hidden = true;
   } else if (chess) {
@@ -1673,6 +1731,18 @@ async function resignChess() {
   endChess(side === 'w' ? 'b' : 'w', (S.me && S.me.name || 'You') + ' resigned');
 }
 
+function applyLudoCount(count) {
+  S.ludoCount = Math.max(2, Math.min(6, count || 2));
+  AG.storage.set('ludo_count', S.ludoCount);
+  S.ludoOrder = Ludo.orderFor(S.ludoCount);
+  const players = Object.values(S.players);
+  players.forEach((p, i) => { p.side = S.ludoOrder[i] || null; });
+  if (S.players[S.me.id]) S.me.side = S.players[S.me.id].side;
+  S.guestSide = S.ludoOrder[1] || S.ludoOrder[0];
+  renderLobby();
+  publishState();
+}
+
 function ludoSide() {
   return (S.players && S.players[S.me.id] && S.players[S.me.id].side) || null;
 }
@@ -1699,14 +1769,15 @@ function renderLudo() {
   board.innerHTML = '';
   const key = (c) => c[0] + ',' + c[1];
   const path = new Set(Ludo.PATH.map(key));
-  const homeRed = new Set(Ludo.HOME.red.map(key));
-  const homeGreen = new Set(Ludo.HOME.green.map(key));
-  const baseRed = new Set(Ludo.BASE.red.map(key));
-  const baseGreen = new Set(Ludo.BASE.green.map(key));
+  const homes = {}, bases = {};
+  for (const color of S.ludo.order) {
+    homes[color] = new Set(Ludo.HOME[color].map(key));
+    bases[color] = new Set(Ludo.BASE[color].map(key));
+  }
   const tokens = {};
-  for (const color of ['red', 'green']) {
+  for (const color of S.ludo.order) {
     S.ludo.players[color].tokens.forEach((pos, i) => {
-      const cell = pos < 0 ? (Ludo.BASE[color][i] || Ludo.BASE[color][0]) : Ludo.cellFor(color, pos);
+      const cell = pos < 0 ? (Ludo.BASE[color][i] || Ludo.BASE[color][0]) : Ludo.cellFor(S.ludo, color, pos);
       const k = key(cell);
       (tokens[k] || (tokens[k] = [])).push({ color, i });
     });
@@ -1716,11 +1787,11 @@ function renderLudo() {
       const cell = document.createElement('div');
       cell.className = 'ludo-cell';
       const k = r + ',' + c;
+      const homeColor = S.ludo.order.find((color) => homes[color].has(k));
+      const baseColor = S.ludo.order.find((color) => bases[color].has(k));
       if (path.has(k)) cell.classList.add('track');
-      else if (homeRed.has(k)) cell.classList.add('home-red');
-      else if (homeGreen.has(k)) cell.classList.add('home-green');
-      else if (baseRed.has(k)) cell.classList.add('base-red');
-      else if (baseGreen.has(k)) cell.classList.add('base-green');
+      else if (homeColor) cell.classList.add('home-' + homeColor);
+      else if (baseColor) cell.classList.add('base-' + baseColor);
       else if (r === 7 && c === 7) cell.classList.add('goal');
       const here = tokens[k];
       if (here) {
@@ -1738,7 +1809,7 @@ function renderLudo() {
   board.querySelectorAll('.ludo-token').forEach((el) => {
     if (moves.includes(Number(el.dataset.token))) el.classList.add('movable');
   });
-  const turn = S.ludo.turn === 'red' ? 'Red' : 'Green';
+  const turn = Ludo.NAMES[S.ludo.turn] || S.ludo.turn;
   const mine = ludoSide() === S.ludo.turn;
   $('#ludo-status').textContent = S.ludo.winner
     ? (turn + ' wins!')
@@ -1771,17 +1842,19 @@ function moveLudo(token) {
   if (!Ludo.availableMoves(S.ludo).includes(token)) { AG.ui.toast('That piece cannot move'); return; }
   const color = S.ludo.turn;
   const pos = S.ludo.players[color].tokens[token];
-  const next = pos < 0 ? Ludo.START[color] : pos + S.ludo.dice;
+  const next = pos < 0 ? S.ludo.starts[color] : pos + S.ludo.dice;
   let captured = false;
   if (next < 52) {
-    const target = Ludo.PATH[(Ludo.START[color] + next) % 52];
-    const foe = color === 'red' ? 'green' : 'red';
-    S.ludo.players[foe].tokens.forEach((fp, j) => {
-      if (fp >= 0 && fp < 52) {
-        const fc = Ludo.PATH[(Ludo.START[foe] + fp) % 52];
-        if (fc[0] === target[0] && fc[1] === target[1]) captured = true;
-      }
-    });
+    const target = Ludo.PATH[(S.ludo.starts[color] + next) % 52];
+    for (const foe of S.ludo.order) {
+      if (foe === color) continue;
+      S.ludo.players[foe].tokens.forEach((fp) => {
+        if (fp >= 0 && fp < 52) {
+          const fc = Ludo.PATH[(S.ludo.starts[foe] + fp) % 52];
+          if (fc[0] === target[0] && fc[1] === target[1]) captured = true;
+        }
+      });
+    }
   }
   S.ludo = Ludo.applyMove(S.ludo, token);
   playLudoSound(captured);
@@ -1793,7 +1866,7 @@ function moveLudo(token) {
 function checkLudoEnd() {
   if (!S.ludo || !S.ludo.winner) return;
   const winner = S.ludo.winner;
-  endLudo(winner, (winner === 'red' ? 'Red' : 'Green') + ' got all four pieces home');
+  endLudo(winner, (Ludo.NAMES[winner] || winner) + ' got all four pieces home');
 }
 
 function endLudo(color, reason) {
@@ -1842,7 +1915,7 @@ function ranked() {
 
 function standingText(p) {
   if (S.game === 'chess') return p.side ? (p.side === 'w' ? 'White' : 'Black') : 'Viewer';
-  if (S.game === 'ludo') return p.side ? (p.side === 'red' ? 'Red' : 'Green') : 'Viewer';
+  if (S.game === 'ludo') return p.side ? (Ludo.NAMES[p.side] || p.side) : 'Viewer';
   return p.solved ? fmt(p.time) : (p.progress || 0) + '/81';
 }
 
@@ -1994,6 +2067,11 @@ $('#time-choice').addEventListener('click', async (e) => {
   AG.storage.set('chess_tc', seconds);
   renderLobby();
   publishState();
+});
+$('#ludo-count').addEventListener('click', (e) => {
+  const chip = e.target.closest('.ag-chip');
+  if (!chip || S.role !== 'host' || S.phase !== 'lobby' || S.game !== 'ludo') return;
+  applyLudoCount(Number(chip.dataset.count));
 });
 $('#board').addEventListener('click', (e) => {
   const cell = e.target.closest('.cell');
