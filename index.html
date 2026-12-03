@@ -351,6 +351,7 @@ class MiniMQTT {
     this.clientId = clientId;
     this.keepalive = keepalive;
     this.topic = '';
+    this.subscriptions = new Set();
     this.ws = null;
     this.gen = 0;
     this.pid = 0;
@@ -365,6 +366,7 @@ class MiniMQTT {
   connect(topic) {
     const gen = ++this.gen;
     this.topic = topic;
+    this.subscriptions = new Set([topic]);
     this.retry = 0;
     this.subscribed = false;
     this.queue = [];
@@ -395,6 +397,21 @@ class MiniMQTT {
     }
     this._send(3, 0, [...encodeString(this.topic), ...data]);
     return true;
+  }
+
+  publishTo(topic, obj) {
+    if (!topic || !this.subscriptions.has(topic) || !this.ws || this.ws.readyState !== 1) return false;
+    this._send(3, 0, [...encodeString(topic), ...enc.encode(JSON.stringify(obj))]);
+    return true;
+  }
+
+  subscribe(topic) {
+    if (!topic || this.subscriptions.has(topic)) return;
+    this.subscriptions.add(topic);
+    if (this.subscribed && this.ws && this.ws.readyState === 1) {
+      const pid = ++this.pid;
+      this._send(8, 2, [pid >> 8, pid & 0xff, ...encodeString(topic), 0]);
+    }
   }
 
   _send(type, flags, payload) {
@@ -458,8 +475,10 @@ class MiniMQTT {
     if (type === 2) { // CONNACK
       if (p.length >= 2 && p[1] === 0) {
         this.onStatus && this.onStatus('online');
-        const pid = ++this.pid;
-        this._send(8, 2, [pid >> 8, pid & 0xff, ...encodeString(this.topic), 0]);
+        for (const topic of this.subscriptions) {
+          const pid = ++this.pid;
+          this._send(8, 2, [pid >> 8, pid & 0xff, ...encodeString(topic), 0]);
+        }
         clearInterval(this.ping);
         this.ping = setInterval(() => this._send(12, 0, []), Math.max(10000, (this.keepalive * 1000) / 2));
       } else {
@@ -474,10 +493,10 @@ class MiniMQTT {
       if (p.length < 2) return;
       const tl = (p[0] << 8) | p[1];
       const topic = dec.decode(p.subarray(2, 2 + tl));
-      if (topic !== this.topic) return;
+      if (!this.subscriptions.has(topic)) return;
       try {
         const msg = JSON.parse(dec.decode(p.subarray(2 + tl)));
-        this.onMessage && this.onMessage(msg);
+        this.onMessage && this.onMessage(msg, topic);
       } catch (err) {
         console.warn('Ignored bad room message', err);
       }
@@ -1064,7 +1083,9 @@ const S = {
   timeControl: AG.storage.get('chess_tc', 300),
   guestSide: 'b', chessClock: null, ludo: null,
   ludoCount: AG.storage.get('ludo_count', 2), ludoOrder: Ludo.orderFor(AG.storage.get('ludo_count', 2)),
-  timerId: 0, stateTimer: 0, ludoSkipTimer: 0, leaveToken: 0, leftEarly: null,
+  timerId: 0, stateTimer: 0, ludoSkipTimer: 0, roomAdTimer: 0,
+  lookupTimer: 0, lookupPending: false, lookupCode: null,
+  leaveToken: 0, leftEarly: null,
 };
 let stats = AG.storage.get('stats', { played: 0, wins: 0 });
 
@@ -1081,13 +1102,18 @@ mq.onStatus = (status, detail) => {
   el.className = 'ag-badge ' + (status === 'online' || status === 'subscribed' ? 'ag-badge-success'
     : status === 'offline' ? 'ag-badge-warning' : '');
   if (status === 'subscribed') {
-    if (S.role === 'host') publishState();
-    else if (S.role === 'guest') send({ t: 'hello', name: S.me && S.me.name, color: S.me && S.me.color });
+    if (S.code) mq.subscribe('gamehub/v1/rooms/' + S.code);
+    if (S.role === 'host') {
+      publishState();
+      sendRoomAd();
+    } else if (S.role === 'guest') {
+      send({ t: 'hello', name: S.me && S.me.name, color: S.me && S.me.color, side: S.me && S.me.side });
+    }
   } else if (status === 'error') {
     AG.ui.toast('Connection trouble: ' + (detail || 'check your network'));
   }
 };
-mq.onMessage = onMessage;
+mq.onMessage = (msg, topic) => onMessage(msg, topic);
 
 function esc(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
@@ -1134,6 +1160,24 @@ function parseCode(raw) {
   const s = String(raw || '').toUpperCase();
   const m = s.match(/\b([A-HJ-NP-Z2-9]{6})\b/);
   return m ? m[1] : null;
+}
+
+function joinByCode(raw) {
+  const code = parseCode(raw);
+  if (!code) { AG.ui.toast('Enter a 6-letter room code'); return; }
+  clearTimeout(S.lookupTimer);
+  clearInterval(S.roomAdTimer);
+  S.lookupPending = true;
+  S.lookupCode = code;
+  S.role = null;
+  S.phase = 'home';
+  mq.connect('gamehub/v1/rooms/' + code);
+  AG.ui.toast('Finding room ' + code + '…');
+  S.lookupTimer = setTimeout(() => {
+    if (!S.lookupPending) return;
+    S.lookupPending = false;
+    enterRoom(code, 'guest', S.game);
+  }, 4500);
 }
 
 async function nickname() {
@@ -1188,8 +1232,24 @@ function publishState() {
   if (S.role === 'host') send(buildState());
 }
 
-function onMessage(m) {
-  if (!m || m.g !== S.game || m.from === (S.me && S.me.id)) return;
+function sendRoomAd() {
+  if (!S.role || !S.code) return;
+  mq.publishTo('gamehub/v1/rooms/' + S.code, {
+    v: 1, t: 'room', from: S.me && S.me.id, code: S.code, game: S.game,
+  });
+}
+
+function onMessage(m, topic) {
+  if (!m) return;
+  if (topic && topic.indexOf('/rooms/') >= 0) {
+    if (m.t === 'room' && S.lookupPending && m.code === S.lookupCode && (m.game === 'sudoku' || m.game === 'chess' || m.game === 'ludo')) {
+      clearTimeout(S.lookupTimer);
+      S.lookupPending = false;
+      enterRoom(m.code, 'guest', m.game);
+    }
+    return;
+  }
+  if (m.g !== S.game || m.from === (S.me && S.me.id)) return;
   if (m.t === 'hello') {
     let side = null;
     if (S.role === 'host' && S.game === 'chess') side = S.guestSide;
@@ -1343,7 +1403,11 @@ async function enterRoom(code, role, game) {
   clearInterval(S.stateTimer);
   clearInterval(S.timerId);
   clearTimeout(S.ludoSkipTimer);
+  clearTimeout(S.lookupTimer);
+  clearInterval(S.roomAdTimer);
   S.ludoSkipTimer = 0;
+  S.lookupPending = false;
+  S.lookupCode = null;
   const name = await nickname();
   S.game = game || S.game || 'sudoku';
   AG.storage.set('last_game', S.game);
@@ -1394,7 +1458,10 @@ async function enterRoom(code, role, game) {
   renderLobby();
   mq.connect(S.topic);
   S.stateTimer = setInterval(() => {
-    if (S.role === 'host' && (S.phase === 'lobby' || S.phase === 'playing')) publishState();
+    if (S.role === 'host' && (S.phase === 'lobby' || S.phase === 'playing')) {
+      publishState();
+      sendRoomAd();
+    }
   }, 800);
 }
 
@@ -1981,7 +2048,10 @@ async function confirmLeave() {
 
 function leaveRoom() {
   clearTimeout(S.ludoSkipTimer);
+  clearTimeout(S.lookupTimer);
+  clearInterval(S.roomAdTimer);
   S.ludoSkipTimer = 0;
+  S.lookupPending = false;
   if (S.role && S.topic) {
     if (S.role === 'host' && S.phase === 'playing') {
       S.leftEarly = S.me.id;
@@ -2023,11 +2093,7 @@ $('#game-list').addEventListener('click', (e) => {
   const card = e.target.closest('[data-game]');
   if (card) enterRoom(newCode(), 'host', card.dataset.game);
 });
-$('#join-btn').addEventListener('click', () => {
-  const code = parseCode($('#join-input').value);
-  if (!code) { AG.ui.toast('Enter a 6-letter room code'); return; }
-  enterRoom(code, 'guest', S.game);
-});
+$('#join-btn').addEventListener('click', () => joinByCode($('#join-input').value));
 $('#invite-btn').addEventListener('click', async () => {
   try {
     const gameName = S.game === 'chess' ? 'Chess' : 'Sudoku';
