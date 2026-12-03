@@ -134,14 +134,13 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
 .dice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 56px; height: 56px; padding: 7px; margin: 0 auto 12px; border-radius: 12px; background: #f7f4ec; box-shadow: 0 2px 6px #0004; }
 .dice span { border-radius: 50%; }
 .dice .pip { background: #24211e; }
-.ludo-board { display: grid; grid-template-columns: repeat(15, 1fr); width: min(100%, 520px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; background: var(--ag-outline); gap: 1px; }
-.ludo-cell { position: relative; background: var(--ag-background); display: grid; place-items: center; padding: 0; }
-.ludo-cell.track { background: #f2eee2; }
-.ludo-cell.base-red { background: #d32f2f; }
-.ludo-cell.base-green { background: #388e3c; }
-.ludo-cell.home-red { background: #ef9a9a; }
-.ludo-cell.home-green { background: #a5d6a7; }
-.ludo-cell.goal { background: linear-gradient(135deg, #ef9a9a 50%, #a5d6a7 50%); }
+.ludo-board { position: relative; width: min(100%, 520px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; background: #fff url('ludo-board.svg') center / 100% 100% no-repeat; }
+.ludo-grid { position: absolute; inset: 3.0026%; display: grid; grid-template-columns: repeat(15, 1fr); grid-template-rows: repeat(15, 1fr); }
+.ludo-cell { position: relative; display: grid; place-items: center; padding: 0; }
+.ludo-cell.home-purple { background: rgba(106, 27, 154, .28); }
+.ludo-cell.home-orange { background: rgba(239, 108, 0, .28); }
+.ludo-cell.base-purple { background: rgba(106, 27, 154, .45); }
+.ludo-cell.base-orange { background: rgba(239, 108, 0, .45); }
 .ludo-token { width: 82%; height: 82%; padding: 0; border-radius: 50%; border: 2px solid #fff9; color: #fff; font-size: clamp(8px, 2.2vw, 12px); font-weight: 800; display: grid; place-items: center; cursor: default; }
 .ludo-token.red { background: #c62828; }
 .ludo-token.green { background: #2e7d32; }
@@ -1773,6 +1772,8 @@ function renderLudo() {
   if (!S.ludo || S.view !== 'match') return;
   const board = $('#ludo-board');
   board.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'ludo-grid';
   const key = (c) => c[0] + ',' + c[1];
   const path = new Set(Ludo.PATH.map(key));
   const homes = {}, bases = {};
@@ -1795,10 +1796,8 @@ function renderLudo() {
       const k = r + ',' + c;
       const homeColor = S.ludo.order.find((color) => homes[color].has(k));
       const baseColor = S.ludo.order.find((color) => bases[color].has(k));
-      if (path.has(k)) cell.classList.add('track');
-      else if (homeColor) cell.classList.add('home-' + homeColor);
-      else if (baseColor) cell.classList.add('base-' + baseColor);
-      else if (r === 7 && c === 7) cell.classList.add('goal');
+      if (homeColor === 'purple' || homeColor === 'orange') cell.classList.add('home-' + homeColor);
+      else if (baseColor === 'purple' || baseColor === 'orange') cell.classList.add('base-' + baseColor);
       const here = tokens[k];
       if (here) {
         const t = here[0];
@@ -1808,9 +1807,10 @@ function renderLudo() {
         dot.textContent = String(t.i + 1);
         cell.appendChild(dot);
       }
-      board.appendChild(cell);
+      grid.appendChild(cell);
     }
   }
+  board.appendChild(grid);
   const moves = Ludo.availableMoves(S.ludo);
   board.querySelectorAll('.ludo-token').forEach((el) => {
     if (el.classList.contains(S.ludo.turn) && moves.includes(Number(el.dataset.token))) el.classList.add('movable');
