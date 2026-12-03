@@ -2204,6 +2204,23 @@ AG.onBack(() => {
 AG.on('intent', handleIntent);
 if (AG.intent && AG.intent.current) handleIntent(AG.intent.current);
 
+const preview = new URLSearchParams(location.search).get('preview');
+if (preview === 'ludo') {
+  S.game = 'ludo';
+  S.ludoOrder = Ludo.orderFor(6);
+  S.phase = 'playing';
+  S.startAt = Date.now();
+  S.ludo = Ludo.initialState(6);
+  show('match');
+  $('#numpad').hidden = true;
+  $('#timer-box').hidden = true;
+  $('#board-wrap').hidden = true;
+  $('#ludo-area').hidden = false;
+  $('#clocks').hidden = true;
+  $('#chess-bar').hidden = true;
+  renderLudo();
+}
+
 renderGames();
 renderStats();
 
