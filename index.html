@@ -130,6 +130,24 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
   .hero-mark { width: 46px; height: 46px; }
   .ag-btn { padding: 9px 14px; }
 }
+.ludo-top { margin-bottom: 8px; }
+.dice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 56px; height: 56px; padding: 7px; margin: 0 auto 12px; border-radius: 12px; background: #f7f4ec; box-shadow: 0 2px 6px #0004; }
+.dice span { border-radius: 50%; }
+.dice .pip { background: #24211e; }
+.ludo-board { display: grid; grid-template-columns: repeat(15, 1fr); width: min(100%, 520px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; background: var(--ag-outline); gap: 1px; }
+.ludo-cell { position: relative; background: var(--ag-background); display: grid; place-items: center; padding: 0; }
+.ludo-cell.track { background: #f2eee2; }
+.ludo-cell.base-red { background: #d32f2f; }
+.ludo-cell.base-green { background: #388e3c; }
+.ludo-cell.home-red { background: #ef9a9a; }
+.ludo-cell.home-green { background: #a5d6a7; }
+.ludo-cell.goal { background: linear-gradient(135deg, #ef9a9a 50%, #a5d6a7 50%); }
+.ludo-token { width: 82%; height: 82%; padding: 0; border-radius: 50%; border: 2px solid #fff9; color: #fff; font-size: clamp(8px, 2.2vw, 12px); font-weight: 800; display: grid; place-items: center; cursor: default; }
+.ludo-token.red { background: #c62828; }
+.ludo-token.green { background: #2e7d32; }
+.ludo-token.movable { cursor: pointer; box-shadow: 0 0 0 3px var(--ag-primary); }
+.side-badge.red { background: #c62828; color: #fff; }
+.side-badge.green { background: #2e7d32; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .view.is-active { animation: none; } }
 </style></head>
 <body>
@@ -202,6 +220,10 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
         </div>
         <div class="ag-card ag-card-outlined chess-side-card" id="chess-side-card">Waiting…</div>
       </div>
+      <div id="ludo-controls" hidden>
+        <h2 class="ag-section">Ludo</h2>
+        <div class="ag-card ag-card-outlined chess-side-card" id="ludo-side-card">2 players · Red vs Green</div>
+      </div>
       <div class="ag-row actions">
         <button class="ag-btn" id="start-btn" hidden>Start match</button>
         <button class="ag-btn ag-btn-outlined" id="lobby-leave">Leave</button>
@@ -224,7 +246,15 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
         <button class="ag-btn ag-btn-sm ag-btn-outlined" id="resign-btn">Resign</button>
       </div>
       <div class="countdown" id="countdown" hidden>3</div>
-      <div class="board-wrap"><div class="board" id="board"></div></div>
+      <div class="board-wrap" id="board-wrap"><div class="board" id="board"></div></div>
+      <div id="ludo-area" hidden>
+        <div class="ag-row ludo-top">
+          <span class="ag-grow" id="ludo-status">Red to roll</span>
+          <button class="ag-btn ag-btn-tonal" id="roll-btn">Roll dice</button>
+        </div>
+        <div class="dice" id="dice"></div>
+        <div class="ludo-board" id="ludo-board"></div>
+      </div>
       <div class="numpad" id="numpad">
         <button class="ag-btn ag-btn-tonal num" data-n="1">1</button>
         <button class="ag-btn ag-btn-tonal num" data-n="2">2</button>
@@ -793,6 +823,138 @@ function deserialize(o) {
   };
 }
 
+// Two-player Ludo: Red vs Green, 4 tokens each, 52-square track + 6 home squares.
+
+const PATH = [
+  [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+  [0, 7], [0, 8],
+  [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+  [7, 14], [8, 14],
+  [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+  [14, 7], [14, 6],
+  [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+  [7, 0], [7, 1],
+];
+
+const START = { red: 0, green: 26 };
+const HOME = {
+  red: [[7, 2], [7, 3], [7, 4], [7, 5], [7, 6], [7, 7]],
+  green: [[7, 12], [7, 11], [7, 10], [7, 9], [7, 8], [7, 7]],
+};
+const BASE = {
+  red: [[12, 1], [12, 3], [11, 2], [13, 2]],
+  green: [[2, 13], [2, 11], [1, 12], [3, 12]],
+};
+const COLORS = ['red', 'green'];
+
+function cellFor(color, pos) {
+  if (pos < 0) return BASE[color][pos === -1 ? 0 : 0];
+  if (pos < 52) return PATH[(START[color] + pos) % 52];
+  return HOME[color][pos - 52] || [7, 7];
+}
+
+function clone(st) {
+  return {
+    players: {
+      red: { tokens: st.players.red.tokens.slice() },
+      green: { tokens: st.players.green.tokens.slice() },
+    },
+    turn: st.turn, dice: st.dice, rolled: st.rolled,
+    winner: st.winner, sixes: st.sixes, plies: st.plies,
+  };
+}
+
+function initialState() {
+  return {
+    players: { red: { tokens: [-1, -1, -1, -1] }, green: { tokens: [-1, -1, -1, -1] } },
+    turn: 'red', dice: null, rolled: false, winner: null, sixes: 0, plies: 0,
+  };
+}
+
+function roll(st, value) {
+  const n = clone(st);
+  n.dice = value;
+  n.rolled = true;
+  n.plies++;
+  return n;
+}
+
+function trackCell(color, pos) {
+  return pos >= 0 && pos < 52 ? PATH[(START[color] + pos) % 52] : null;
+}
+
+function availableMoves(st) {
+  if (st.winner || !st.rolled || !st.dice) return [];
+  const color = st.turn;
+  const d = st.dice;
+  const out = [];
+  st.players[color].tokens.forEach((pos, i) => {
+    if (pos === -1) { if (d === 6) out.push(i); return; }
+    if (pos + d <= 57) out.push(i);
+  });
+  return out;
+}
+
+function applyMove(st, tokenIndex) {
+  const color = st.turn;
+  const d = st.dice;
+  const n = clone(st);
+  const pos = n.players[color].tokens[tokenIndex];
+  const next = pos === -1 ? START[color] : pos + d;
+  n.players[color].tokens[tokenIndex] = next;
+
+  let captured = false;
+  const cell = trackCell(color, next);
+  if (cell) {
+    for (const foe of COLORS) {
+      if (foe === color) continue;
+      n.players[foe].tokens.forEach((fp, j) => {
+        const fcell = trackCell(foe, fp);
+        if (fcell && fcell[0] === cell[0] && fcell[1] === cell[1]) {
+          n.players[foe].tokens[j] = -1;
+          captured = true;
+        }
+      });
+    }
+  }
+  if (n.players[color].tokens.every((p) => p === 57)) n.winner = color;
+
+  let extra = captured || d === 6;
+  if (d === 6) {
+    n.sixes++;
+    if (n.sixes >= 3) extra = false;
+  } else n.sixes = 0;
+  if (!extra && !n.winner) {
+    n.turn = color === 'red' ? 'green' : 'red';
+    n.sixes = 0;
+  }
+  n.dice = null;
+  n.rolled = false;
+  n.plies++;
+  return n;
+}
+
+function skipTurn(st) {
+  const n = clone(st);
+  n.turn = n.turn === 'red' ? 'green' : 'red';
+  n.dice = null;
+  n.rolled = false;
+  n.sixes = 0;
+  n.plies++;
+  return n;
+}
+
+function serialize(st) {
+  return JSON.parse(JSON.stringify(st));
+}
+function deserialize(o) {
+  return Object.assign(initialState(), JSON.parse(JSON.stringify(o)));
+}
+
 
 const _events = {};
 let _backHandler = null;
@@ -850,6 +1012,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const GAMES = [
   { id: 'sudoku', name: 'Sudoku', desc: 'Race to solve the same 9×9 grid', icon: '9' },
   { id: 'chess', name: 'Chess', desc: 'Head-to-head, white vs black', icon: '♞' },
+  { id: 'ludo', name: 'Ludo', desc: 'Race your four pieces home', icon: '6' },
 ];
 const $ = (sel) => document.querySelector(sel);
 
@@ -861,7 +1024,7 @@ const S = {
   chess: null, chessSel: -1, promo: null, endReason: null,
   sideChoice: AG.storage.get('chess_side', 'random'),
   timeControl: AG.storage.get('chess_tc', 300),
-  guestSide: 'b', chessClock: null,
+  guestSide: 'b', chessClock: null, ludo: null,
   timerId: 0, stateTimer: 0, leaveToken: 0, leftEarly: null,
 };
 let stats = AG.storage.get('stats', { played: 0, wins: 0 });
@@ -903,7 +1066,7 @@ function show(view) {
   document.querySelectorAll('.view').forEach((el) => {
     el.classList.toggle('is-active', el.id === 'view-' + view);
   });
-  $('#title').textContent = { home: 'GameHub', lobby: 'Match lobby', match: (S.game === 'chess' ? 'Chess' : 'Sudoku'), results: 'Results' }[view] || 'GameHub';
+  $('#title').textContent = { home: 'GameHub', lobby: 'Match lobby', match: ({ sudoku: 'Sudoku', chess: 'Chess', ludo: 'Ludo' })[S.game] || 'Game', results: 'Results' }[view] || 'GameHub';
   $('#back').hidden = view === 'home';
 }
 
@@ -977,6 +1140,7 @@ function buildState() {
     })),
   };
   if (S.game === 'chess' && S.chess) state.chess = serialize(S.chess);
+  if (S.game === 'ludo' && S.ludo) state.ludo = Ludo.serialize(S.ludo);
   return state;
 }
 
@@ -987,7 +1151,7 @@ function publishState() {
 function onMessage(m) {
   if (!m || m.g !== S.game || m.from === (S.me && S.me.id)) return;
   if (m.t === 'hello') {
-    const side = (S.game === 'chess' && S.role === 'host') ? S.guestSide : null;
+    const side = (S.role === 'host' && (S.game === 'chess' || S.game === 'ludo')) ? S.guestSide : null;
     if (S.role === 'host') {
       addPlayer(m.from, { name: m.name || 'Player', color: m.color || '#6750A4', side });
       renderLobby();
@@ -1031,6 +1195,21 @@ function onMessage(m) {
     S.endReason = m.reason || null;
     S.phase = 'finished';
     finishLocal();
+    return;
+  }
+  if (S.game === 'ludo' && S.phase === 'playing' && S.ludo) {
+    if (m.t === 'roll' && !S.ludo.rolled && typeof m.value === 'number') {
+      S.ludo = Ludo.roll(S.ludo, m.value);
+      renderLudo();
+    } else if (m.t === 'ludo-move' && S.ludo.rolled && Ludo.availableMoves(S.ludo).includes(m.token)) {
+      S.ludo = Ludo.applyMove(S.ludo, m.token);
+      playLudoSound(!!m.captured);
+      renderLudo();
+      checkLudoEnd();
+    } else if (m.t === 'ludo-skip') {
+      S.ludo = Ludo.skipTurn(S.ludo);
+      renderLudo();
+    }
     return;
   }
   if (S.game === 'chess' && m.t === 'move' && S.phase === 'playing' && S.chess) {
@@ -1090,6 +1269,7 @@ function applyState(m) {
     S.board = null;
   }
   if (S.game === 'chess' && m.chess && (!S.chess || m.chess.plies > S.chess.plies)) S.chess = deserialize(m.chess);
+  if (S.game === 'ludo' && m.ludo && (!S.ludo || m.ludo.plies > S.ludo.plies)) S.ludo = Ludo.deserialize(m.ludo);
   const players = m.players || [];
   S.players = {};
   players.forEach((p) => addPlayer(p.id, p));
@@ -1103,7 +1283,7 @@ function applyState(m) {
   S.leftEarly = m.left || S.leftEarly;
   S.endReason = m.endReason || S.endReason;
   if (S.phase === 'playing' && (wasPhase !== 'playing' || S.view === 'lobby' || S.view === 'home' ||
-      (S.game === 'sudoku' && !S.puzzle) || (S.game === 'chess' && !S.chess))) {
+      (S.game === 'sudoku' && !S.puzzle) || (S.game === 'chess' && !S.chess) || (S.game === 'ludo' && !S.ludo))) {
     startMatchLocal(false);
   } else if (S.phase === 'finished') {
     if (S.game === 'chess' && S.chess) renderChess();
@@ -1126,11 +1306,12 @@ async function enterRoom(code, role, game) {
     id: 'p_' + Math.random().toString(16).slice(2, 10),
     name,
     color: COLORS[Math.floor(Math.random() * COLORS.length)],
-    side: S.game === 'chess'
-      ? (role === 'host' ? (S.sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : S.sideChoice) : null)
-      : null,
+    side: S.game === 'ludo' ? (role === 'host' ? 'red' : null)
+      : S.game === 'chess'
+        ? (role === 'host' ? (S.sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : S.sideChoice) : null)
+        : null,
   };
-  S.guestSide = S.me.side === 'w' ? 'b' : 'w';
+  S.guestSide = S.game === 'ludo' ? 'green' : (S.me.side === 'w' ? 'b' : 'w');
   S.players = {};
   addPlayer(S.me.id, S.me);
   S.phase = 'lobby';
@@ -1142,6 +1323,7 @@ async function enterRoom(code, role, game) {
   S.chessSel = -1;
   S.promo = null;
   S.chessClock = null;
+  S.ludo = null;
   S.winner = null;
   S.solved = false;
   S.counted = false;
@@ -1152,6 +1334,10 @@ async function enterRoom(code, role, game) {
   $('#room-code').textContent = S.code;
   $('#sudoku-controls').hidden = role !== 'host' || S.game !== 'sudoku';
   $('#chess-controls').hidden = S.game !== 'chess';
+  $('#ludo-controls').hidden = S.game !== 'ludo';
+  $('#ludo-side-card').textContent = S.game === 'ludo'
+    ? (role === 'host' ? 'You are Red · opponent is Green' : 'You are Green · opponent is Red')
+    : '';
   $('#start-btn').hidden = role !== 'host';
   $('#join-input').value = '';
   $('#countdown').hidden = true;
@@ -1166,9 +1352,12 @@ async function enterRoom(code, role, game) {
 function renderLobby() {
   const list = Object.values(S.players);
   const chess = S.game === 'chess';
+  const ludo = S.game === 'ludo';
   $('#lobby-players').innerHTML = list.length
     ? list.map((p) => {
-        const side = chess && p.side ? '<span class="side-badge ' + p.side + '">' + (p.side === 'w' ? 'W' : 'B') + '</span>' : '';
+        const side = (chess || ludo) && p.side
+          ? '<span class="side-badge ' + p.side + '">' + (ludo ? (p.side === 'red' ? 'R' : 'G') : (p.side === 'w' ? 'W' : 'B')) + '</span>'
+          : '';
         return '<li><span class="dot" style="background:' + esc(p.color) + '"></span>' +
           '<span class="ag-grow">' + esc(p.name) + '</span>' + side +
           (p.id === S.me.id ? '<span class="you">YOU</span>' : '') + '</li>';
@@ -1205,14 +1394,21 @@ async function startMatchLocal(host) {
   if (host && S.role !== 'host') return;
   show('match');
   const chess = S.game === 'chess';
-  $('#numpad').hidden = chess;
+  const ludo = S.game === 'ludo';
+  $('#numpad').hidden = chess || ludo;
   $('#chess-bar').hidden = !chess;
   $('#clocks').hidden = !chess;
-  $('#timer-box').hidden = chess;
+  $('#timer-box').hidden = chess || ludo;
+  $('#board-wrap').hidden = ludo;
+  $('#ludo-area').hidden = !ludo;
   $('#chess-turn').textContent = chess ? 'White to move' : '';
-  $('#my-label').textContent = chess ? 'SIDE' : 'YOU';
+  $('#my-label').textContent = chess ? 'SIDE' : (ludo ? 'COLOR' : 'YOU');
   $('#promo').hidden = true;
-  if (chess) {
+  if (ludo) {
+    if (!S.ludo || S.ludo.plies === 0) S.ludo = Ludo.initialState();
+    renderLudo();
+    $('#countdown').hidden = true;
+  } else if (chess) {
     if (!S.chess || S.chess.plies === 0) S.chess = initialState();
     if (!S.chessClock) S.chessClock = { w: S.timeControl * 1000, b: S.timeControl * 1000, lastAt: S.startAt || Date.now() };
     S.chessSel = -1;
@@ -1477,6 +1673,141 @@ async function resignChess() {
   endChess(side === 'w' ? 'b' : 'w', (S.me && S.me.name || 'You') + ' resigned');
 }
 
+function ludoSide() {
+  return (S.players && S.players[S.me.id] && S.players[S.me.id].side) || null;
+}
+function playLudoSound(kind) {
+  playChessSound(kind === 'end' ? 'end' : (kind ? 'capture' : 'move'));
+}
+
+function renderDice(value) {
+  const el = $('#dice');
+  if (!el) return;
+  const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  el.innerHTML = '';
+  const shown = value ? pips[value] : [];
+  for (let i = 0; i < 9; i++) {
+    const dot = document.createElement('span');
+    if (shown && shown.includes(i)) dot.className = 'pip';
+    el.appendChild(dot);
+  }
+}
+
+function renderLudo() {
+  if (!S.ludo || S.view !== 'match') return;
+  const board = $('#ludo-board');
+  board.innerHTML = '';
+  const key = (c) => c[0] + ',' + c[1];
+  const path = new Set(Ludo.PATH.map(key));
+  const homeRed = new Set(Ludo.HOME.red.map(key));
+  const homeGreen = new Set(Ludo.HOME.green.map(key));
+  const baseRed = new Set(Ludo.BASE.red.map(key));
+  const baseGreen = new Set(Ludo.BASE.green.map(key));
+  const tokens = {};
+  for (const color of ['red', 'green']) {
+    S.ludo.players[color].tokens.forEach((pos, i) => {
+      const cell = pos < 0 ? (Ludo.BASE[color][i] || Ludo.BASE[color][0]) : Ludo.cellFor(color, pos);
+      const k = key(cell);
+      (tokens[k] || (tokens[k] = [])).push({ color, i });
+    });
+  }
+  for (let r = 0; r < 15; r++) {
+    for (let c = 0; c < 15; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'ludo-cell';
+      const k = r + ',' + c;
+      if (path.has(k)) cell.classList.add('track');
+      else if (homeRed.has(k)) cell.classList.add('home-red');
+      else if (homeGreen.has(k)) cell.classList.add('home-green');
+      else if (baseRed.has(k)) cell.classList.add('base-red');
+      else if (baseGreen.has(k)) cell.classList.add('base-green');
+      else if (r === 7 && c === 7) cell.classList.add('goal');
+      const here = tokens[k];
+      if (here) {
+        const t = here[0];
+        const dot = document.createElement('button');
+        dot.className = 'ludo-token ' + t.color;
+        dot.dataset.token = String(t.i);
+        dot.textContent = String(t.i + 1);
+        cell.appendChild(dot);
+      }
+      board.appendChild(cell);
+    }
+  }
+  const moves = Ludo.availableMoves(S.ludo);
+  board.querySelectorAll('.ludo-token').forEach((el) => {
+    if (moves.includes(Number(el.dataset.token))) el.classList.add('movable');
+  });
+  const turn = S.ludo.turn === 'red' ? 'Red' : 'Green';
+  const mine = ludoSide() === S.ludo.turn;
+  $('#ludo-status').textContent = S.ludo.winner
+    ? (turn + ' wins!')
+    : S.ludo.rolled
+      ? (turn + ' rolled ' + S.ludo.dice + ' — pick a piece' + (mine ? ' (you)' : ''))
+      : (turn + ' to roll' + (mine ? ' (you)' : ''));
+  $('#roll-btn').disabled = !!S.ludo.rolled || !mine || !!S.ludo.winner;
+  renderDice(S.ludo.dice);
+  renderStandings();
+}
+
+function rollLudo() {
+  if (!S.ludo || S.ludo.rolled || S.ludo.winner) return;
+  if (ludoSide() !== S.ludo.turn) { AG.ui.toast('Not your turn'); return; }
+  const value = 1 + Math.floor(Math.random() * 6);
+  S.ludo = Ludo.roll(S.ludo, value);
+  playLudoSound(false);
+  send({ t: 'roll', value });
+  renderLudo();
+  if (!Ludo.availableMoves(S.ludo).length) {
+    AG.ui.toast('No moves this roll');
+    S.ludo = Ludo.skipTurn(S.ludo);
+    send({ t: 'ludo-skip' });
+    renderLudo();
+  }
+}
+
+function moveLudo(token) {
+  if (!S.ludo || !S.ludo.rolled || S.ludo.winner) return;
+  if (!Ludo.availableMoves(S.ludo).includes(token)) { AG.ui.toast('That piece cannot move'); return; }
+  const color = S.ludo.turn;
+  const pos = S.ludo.players[color].tokens[token];
+  const next = pos < 0 ? Ludo.START[color] : pos + S.ludo.dice;
+  let captured = false;
+  if (next < 52) {
+    const target = Ludo.PATH[(Ludo.START[color] + next) % 52];
+    const foe = color === 'red' ? 'green' : 'red';
+    S.ludo.players[foe].tokens.forEach((fp, j) => {
+      if (fp >= 0 && fp < 52) {
+        const fc = Ludo.PATH[(Ludo.START[foe] + fp) % 52];
+        if (fc[0] === target[0] && fc[1] === target[1]) captured = true;
+      }
+    });
+  }
+  S.ludo = Ludo.applyMove(S.ludo, token);
+  playLudoSound(captured);
+  send({ t: 'ludo-move', token, captured });
+  renderLudo();
+  checkLudoEnd();
+}
+
+function checkLudoEnd() {
+  if (!S.ludo || !S.ludo.winner) return;
+  const winner = S.ludo.winner;
+  endLudo(winner, (winner === 'red' ? 'Red' : 'Green') + ' got all four pieces home');
+}
+
+function endLudo(color, reason) {
+  if (S.phase === 'finished') return;
+  playLudoSound('end');
+  S.endReason = reason;
+  const winner = Object.values(S.players).find((p) => p.side === color);
+  S.winner = winner ? winner.id : null;
+  S.phase = 'finished';
+  send({ t: 'result', winner: S.winner, reason });
+  finishLocal();
+  if (S.role === 'host') publishState();
+}
+
 function checkSolved() {
   if (S.solved || !S.puzzle || !S.board) return;
   for (let i = 0; i < 81; i++) if (S.board[i] !== S.puzzle.solution[i]) return;
@@ -1511,6 +1842,7 @@ function ranked() {
 
 function standingText(p) {
   if (S.game === 'chess') return p.side ? (p.side === 'w' ? 'White' : 'Black') : 'Viewer';
+  if (S.game === 'ludo') return p.side ? (p.side === 'red' ? 'Red' : 'Green') : 'Viewer';
   return p.solved ? fmt(p.time) : (p.progress || 0) + '/81';
 }
 
@@ -1671,6 +2003,11 @@ $('#board').addEventListener('click', (e) => {
   if (Date.now() < S.startAt) { AG.ui.toast('Wait for the countdown'); return; }
   S.selected = Number(cell.dataset.i);
   renderBoard();
+});
+$('#roll-btn').addEventListener('click', rollLudo);
+$('#ludo-board').addEventListener('click', (e) => {
+  const token = e.target.closest('.ludo-token');
+  if (token) moveLudo(Number(token.dataset.token));
 });
 $('#promo').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-promo]');
