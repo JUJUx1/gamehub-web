@@ -846,6 +846,7 @@ function deserialize(o) {
   };
 }
 
+const Ludo = (function(){
 // Ludo for 2-6 players on a 15x15 board. Four straight home lanes plus two diagonal ones.
 
 const PATH = [
@@ -989,6 +990,9 @@ function skipTurn(st) {
 
 function serialize(st) { return JSON.parse(JSON.stringify(st)); }
 function deserialize(o) { return Object.assign(initialState(2), JSON.parse(JSON.stringify(o))); }
+
+return { PATH, HOME, BASE, NAMES, orderFor, cellFor, initialState, roll, availableMoves, applyMove, skipTurn, serialize, deserialize };
+})();
 
 
 const _events = {};
