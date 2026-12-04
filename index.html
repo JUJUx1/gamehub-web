@@ -134,35 +134,15 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
 .dice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 56px; height: 56px; padding: 7px; margin: 0 auto 12px; border-radius: 12px; background: #f7f4ec; box-shadow: 0 2px 6px #0004; }
 .dice span { border-radius: 50%; }
 .dice .pip { background: #24211e; }
-.ludo-board { position: relative; width: min(100%, 520px); aspect-ratio: 1; margin: 0 auto; border-radius: 10px; overflow: hidden; background: #fff url('ludo-board.svg') center / 100% 100% no-repeat; }
-.ludo-grid { position: absolute; inset: 3.0026%; display: grid; grid-template-columns: repeat(15, 1fr); grid-template-rows: repeat(15, 1fr); }
-.ludo-cell { position: relative; display: grid; place-items: center; padding: 0; }
-.ludo-cell.home-purple { background: rgba(106, 27, 154, .28); }
-.ludo-cell.home-orange { background: rgba(239, 108, 0, .28); }
-.ludo-cell.base-purple { background: rgba(106, 27, 154, .45); }
-.ludo-cell.base-orange { background: rgba(239, 108, 0, .45); }
-.ludo-token { width: 82%; height: 82%; padding: 0; border-radius: 50%; border: 2px solid #fff9; color: #fff; font-size: clamp(8px, 2.2vw, 12px); font-weight: 800; display: grid; place-items: center; cursor: default; }
-.ludo-token.red { background: #c62828; }
-.ludo-token.green { background: #2e7d32; }
-.ludo-token.movable { cursor: pointer; box-shadow: 0 0 0 3px var(--ag-primary); }
-.side-badge.red { background: #c62828; color: #fff; }
-.side-badge.green { background: #2e7d32; color: #fff; }
-.side-badge.yellow { background: #f9a825; color: #3a2c00; }
-.side-badge.blue { background: #1565c0; color: #fff; }
-.side-badge.purple { background: #6a1b9a; color: #fff; }
-.side-badge.orange { background: #ef6c00; color: #fff; }
-.ludo-cell.home-yellow { background: #fff176; }
-.ludo-cell.home-blue { background: #90caf9; }
-.ludo-cell.home-purple { background: #ce93d8; }
-.ludo-cell.home-orange { background: #ffcc80; }
-.ludo-cell.base-yellow { background: #f9a825; }
-.ludo-cell.base-blue { background: #1565c0; }
-.ludo-cell.base-purple { background: #6a1b9a; }
-.ludo-cell.base-orange { background: #ef6c00; }
-.ludo-token.yellow { background: #f9a825; color: #3a2c00; }
-.ludo-token.blue { background: #1565c0; }
-.ludo-token.purple { background: #6a1b9a; }
-.ludo-token.orange { background: #ef6c00; }
+.ludo-board { width: min(100%, 520px); aspect-ratio: 1; margin: 0 auto; display: block; border-radius: 10px; }
+.ludo-board .tok { transition: transform .15s ease; }
+.ludo-board .tok .halo { transition: opacity .15s ease; }
+.side-badge.red { background: #e53935; color: #fff; }
+.side-badge.green { background: #2e9e4f; color: #fff; }
+.side-badge.yellow { background: #f9c80e; color: #3a2c00; }
+.side-badge.blue { background: #1e7be0; color: #fff; }
+.side-badge.purple { background: #8e44ad; color: #fff; }
+.side-badge.cyan { background: #12a8b8; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .view.is-active { animation: none; } }
 </style></head>
 <body>
@@ -275,7 +255,7 @@ html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100
           <button class="ag-btn ag-btn-tonal" id="roll-btn">Roll dice</button>
         </div>
         <div class="dice" id="dice"></div>
-        <div class="ludo-board" id="ludo-board"></div>
+        <svg class="ludo-board" id="ludo-board" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
       <div class="numpad" id="numpad">
         <button class="ag-btn ag-btn-tonal num" data-n="1">1</button>
@@ -865,134 +845,144 @@ function deserialize(o) {
 }
 
 const Ludo = (function(){
-// Ludo for 2-6 players on a 15x15 board. Four straight home lanes plus two diagonal ones.
+// Ludo engine and SVG board, adapted from the public single-file implementation
+// supplied by the user. Pure state + drawing; no DOM globals beyond the helpers.
 
-const PATH = [
-  [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
-  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
-  [0, 7], [0, 8],
-  [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
-  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
-  [7, 14], [8, 14],
-  [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
-  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
-  [14, 7], [14, 6],
-  [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
-  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
-  [7, 0], [7, 1],
-];
+const PALETTE = {
+  red:    { name: 'Red',    main: '#e53935', light: '#ffd6d4', dark: '#8e1b19' },
+  green:  { name: 'Green',  main: '#2e9e4f', light: '#cdeed6', dark: '#14602c' },
+  yellow: { name: 'Yellow', main: '#f9c80e', light: '#fff3bd', dark: '#9a7a00' },
+  blue:   { name: 'Blue',   main: '#1e7be0', light: '#cfe3fa', dark: '#0d4a94' },
+  purple: { name: 'Purple', main: '#8e44ad', light: '#e4d0ee', dark: '#541f6b' },
+  cyan:   { name: 'Cyan',   main: '#12a8b8', light: '#c8eef2', dark: '#0a6670' },
+};
+const NAMES = Object.fromEntries(Object.keys(PALETTE).map((k) => [k, PALETTE[k].name]));
 
-const HOME = {
-  red: [[7, 2], [7, 3], [7, 4], [7, 5], [7, 6], [7, 7]],
-  green: [[7, 12], [7, 11], [7, 10], [7, 9], [7, 8], [7, 7]],
-  yellow: [[2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7]],
-  blue: [[12, 7], [11, 7], [10, 7], [9, 7], [8, 7], [7, 7]],
-  purple: [[2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7]],
-  orange: [[12, 12], [11, 11], [10, 10], [9, 9], [8, 8], [7, 7]],
+const BOARDS = {
+  classic: { arms: 4, u0: 1.0, colors: ['red', 'green', 'yellow', 'blue'] },
+  star:    { arms: 6, u0: 1.9, colors: ['red', 'green', 'yellow', 'blue', 'purple', 'cyan'] },
 };
-const BASE = {
-  red: [[12, 1], [12, 3], [11, 2], [13, 2]],
-  green: [[2, 13], [2, 11], [1, 12], [3, 12]],
-  yellow: [[2, 1], [2, 3], [1, 2], [3, 2]],
-  blue: [[12, 13], [12, 11], [11, 12], [13, 12]],
-  purple: [[1, 4], [2, 4], [1, 5], [2, 5]],
-  orange: [[13, 10], [12, 10], [13, 9], [12, 9]],
-};
-const ORDER = {
-  2: ['red', 'green'],
-  3: ['red', 'yellow', 'green'],
-  4: ['red', 'yellow', 'green', 'blue'],
-  5: ['red', 'yellow', 'purple', 'green', 'blue'],
-  6: ['red', 'yellow', 'purple', 'green', 'orange', 'blue'],
-};
-const NAMES = { red: 'Red', green: 'Green', yellow: 'Yellow', blue: 'Blue', purple: 'Purple', orange: 'Orange' };
-function orderFor(count) { return ORDER[Math.max(2, Math.min(6, count || 2))].slice(); }
-
-function cellFor(st, color, pos) {
-  if (pos < 0) return BASE[color][0];
-  if (pos < 52) return PATH[(st.starts[color] + pos) % 52];
-  return (HOME[color] || [])[pos - 52] || [7, 7];
-}
-function trackCell(st, color, pos) {
-  return pos >= 0 && pos < 52 ? PATH[(st.starts[color] + pos) % 52] : null;
+const ARMS_FOR = { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
+const CELLS_PER_ARM = 13;
+const TOKENS = 4;
+const boardFor = (n) => (n <= 4 ? BOARDS.classic : BOARDS.star);
+function orderFor(count) {
+  const n = Math.max(2, Math.min(6, count || 2));
+  const cfg = boardFor(n);
+  return ARMS_FOR[n].map((arm) => cfg.colors[arm]);
 }
 
-function clone(st) {
-  const players = {};
-  for (const color of Object.keys(st.players)) players[color] = { tokens: st.players[color].tokens.slice() };
-  return {
-    players, order: st.order.slice(), starts: Object.assign({}, st.starts),
-    turn: st.turn, dice: st.dice, rolled: st.rolled,
-    winner: st.winner, sixes: st.sixes, plies: st.plies,
+function buildGeometry(board) {
+  const N = board.arms, alpha = (2 * Math.PI) / N, u0 = board.u0;
+  const len = CELLS_PER_ARM * N;
+  const L = len - 1;
+  const FINAL = L + 5;
+  const pt = (arm, u, v) => {
+    const f = arm * alpha;
+    return { x: Math.sin(f) * u + Math.cos(f) * v, y: -Math.cos(f) * u + Math.sin(f) * v, rot: (f * 180) / Math.PI };
   };
+  const ring = [], homeCols = [], yards = [], centerSpots = [];
+  const YARD_R = 2.2;
+  const yardDist = (1.5 + YARD_R + 0.25) / Math.sin(alpha / 2);
+  for (let a = 0; a < N; a++) {
+    for (let i = 1; i <= 6; i++) ring.push(Object.assign(pt(a, u0 + i, -1), { arm: a }));
+    ring.push(Object.assign(pt(a, u0 + 6, 0), { arm: a }));
+    for (let i = 6; i >= 1; i--) ring.push(Object.assign(pt(a, u0 + i, 1), { arm: a }));
+    homeCols.push([5, 4, 3, 2, 1].map((i) => pt(a, u0 + i, 0)));
+    const b = (a + 0.5) * alpha;
+    const cx = Math.sin(b) * yardDist, cy = -Math.cos(b) * yardDist;
+    yards.push({ x: cx, y: cy, r: YARD_R, spots: [[-.8, -.8], [.8, -.8], [-.8, .8], [.8, .8]].map((o) => ({ x: cx + o[0], y: cy + o[1] })) });
+    centerSpots.push([0, 1, 2, 3].map((k) => pt(a, ((u0 + 0.5) * 0.5), (k - 1.5) * 0.4)));
+  }
+  const safe = new Set();
+  for (let a = 0; a < N; a++) { const s = CELLS_PER_ARM * a + 8; safe.add(s); safe.add((s + 8) % len); }
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const ext = (x, y, r) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
+  ring.forEach((c) => ext(c.x, c.y, .75));
+  yards.forEach((y) => ext(y.x, y.y, YARD_R + .2));
+  const pad = .35;
+  return { N, alpha, u0, len, L, FINAL, ring, homeCols, yards, centerSpots, safe, viewBox: [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad] };
 }
+
+const getGeo = (st) => buildGeometry(boardFor(st.count));
+const clone = (st) => JSON.parse(JSON.stringify(st));
 
 function initialState(count) {
   const n = Math.max(2, Math.min(6, count || 2));
-  const order = ORDER[n].slice();
-  const starts = {};
-  order.forEach((color, i) => { starts[color] = Math.round(i * 52 / n); });
-  const players = {};
-  order.forEach((color) => { players[color] = { tokens: [-1, -1, -1, -1] }; });
-  return { players, order, starts, turn: order[0], dice: null, rolled: false, winner: null, sixes: 0, plies: 0 };
+  const cfg = boardFor(n), arms = ARMS_FOR[n];
+  const order = arms.map((arm) => cfg.colors[arm]);
+  const players = {}, armByColor = {};
+  arms.forEach((arm, i) => {
+    const color = order[i];
+    armByColor[color] = arm;
+    players[color] = { start: CELLS_PER_ARM * arm + 8, tokens: Array(TOKENS).fill(-1) };
+  });
+  return {
+    count: n, order, armByColor, players, turn: order[0], dice: null, rolled: false,
+    winner: null, sixes: 0, plies: 0, lastEvent: null,
+  };
+}
+
+function canMove(st, color, p, roll) {
+  const geo = getGeo(st);
+  if (p === -1) return roll === 6;
+  if (p === geo.FINAL) return false;
+  return p + roll <= geo.FINAL;
+}
+
+function availableMoves(st, color) {
+  color = color || st.turn;
+  if (st.winner || !st.rolled || !st.dice || !st.players[color]) return [];
+  const d = st.dice;
+  const out = [];
+  st.players[color].tokens.forEach((p, i) => { if (canMove(st, color, p, d)) out.push(i); });
+  return out;
 }
 
 function roll(st, value) {
   const n = clone(st);
   n.dice = value;
   n.rolled = true;
+  n.lastEvent = null;
   n.plies++;
   return n;
 }
 
-function availableMoves(st) {
-  if (st.winner || !st.rolled || !st.dice) return [];
-  const color = st.turn;
-  const d = st.dice;
-  const out = [];
-  st.players[color].tokens.forEach((pos, i) => {
-    if (pos === -1) { if (d === 6) out.push(i); return; }
-    if (pos + d <= 57) out.push(i);
-  });
-  return out;
-}
-
 function applyMove(st, tokenIndex) {
-  const color = st.turn;
-  const d = st.dice;
   const n = clone(st);
-  const pos = n.players[color].tokens[tokenIndex];
-  const next = pos === -1 ? n.starts[color] : pos + d;
-  n.players[color].tokens[tokenIndex] = next;
+  const geo = getGeo(n);
+  const color = n.turn, d = n.dice;
+  const start = n.players[color].start;
+  const p = n.players[color].tokens[tokenIndex];
+  const np = p === -1 ? 0 : p + d;
+  n.players[color].tokens[tokenIndex] = np;
 
-  let captured = false;
-  const cell = trackCell(n, color, next);
-  if (cell) {
-    for (const foe of Object.keys(n.players)) {
-      if (foe === color) continue;
-      n.players[foe].tokens.forEach((fp, j) => {
-        const fcell = trackCell(n, foe, fp);
-        if (fcell && fcell[0] === cell[0] && fcell[1] === cell[1]) {
-          n.players[foe].tokens[j] = -1;
-          captured = true;
-        }
-      });
+  let captured = 0;
+  if (np <= geo.L) {
+    const idx = (start + np) % geo.len;
+    if (!geo.safe.has(idx)) {
+      for (const foe of n.order) {
+        if (foe === color) continue;
+        n.players[foe].tokens.forEach((fp, j) => {
+          if (fp >= 0 && fp <= geo.L && (n.players[foe].start + fp) % geo.len === idx) {
+            n.players[foe].tokens[j] = -1;
+            captured++;
+          }
+        });
+      }
     }
   }
-  if (n.players[color].tokens.every((p) => p === 57)) n.winner = color;
+  const reachedHome = np === geo.FINAL;
+  if (n.players[color].tokens.every((p) => p === geo.FINAL)) n.winner = color;
 
-  let extra = captured || d === 6;
-  if (d === 6) {
-    n.sixes++;
-    if (n.sixes >= 3) extra = false;
-  } else n.sixes = 0;
-  if (!extra && !n.winner) {
-    n.turn = n.order[(n.order.indexOf(color) + 1) % n.order.length];
-    n.sixes = 0;
-  }
+  let extra = d === 6 || captured > 0 || reachedHome;
+  if (d === 6) { n.sixes++; if (n.sixes >= 3) extra = false; }
+  else n.sixes = 0;
+  if (!extra && !n.winner) n.turn = n.order[(n.order.indexOf(color) + 1) % n.order.length];
   n.dice = null;
   n.rolled = false;
   n.plies++;
+  n.lastEvent = { captured, reachedHome };
   return n;
 }
 
@@ -1002,14 +992,126 @@ function skipTurn(st) {
   n.dice = null;
   n.rolled = false;
   n.sixes = 0;
+  n.lastEvent = null;
   n.plies++;
   return n;
 }
 
-function serialize(st) { return JSON.parse(JSON.stringify(st)); }
-function deserialize(o) { return Object.assign(initialState(2), JSON.parse(JSON.stringify(o))); }
+const serialize = (st) => JSON.parse(JSON.stringify(st));
+const deserialize = (o) => Object.assign(initialState(2), JSON.parse(JSON.stringify(o)));
 
-return { PATH, HOME, BASE, NAMES, orderFor, cellFor, initialState, roll, availableMoves, applyMove, skipTurn, serialize, deserialize };
+/* ---------- SVG drawing ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs, parent) {
+  const el = document.createElementNS(NS, tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+function starPts(r) {
+  const p = [];
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 ? r * .42 : r, a = -Math.PI / 2 + i * Math.PI / 5;
+    p.push(`${(Math.cos(a) * rr).toFixed(3)},${(Math.sin(a) * rr).toFixed(3)}`);
+  }
+  return p.join(' ');
+}
+function tokenPos(st, color, i) {
+  const geo = getGeo(st), pl = st.players[color], arm = st.armByColor[color], p = pl.tokens[i];
+  if (p < 0) return geo.yards[arm].spots[i];
+  if (p <= geo.L) return geo.ring[(pl.start + p) % geo.len];
+  if (p < geo.FINAL) return geo.homeCols[arm][p - geo.L];
+  return geo.centerSpots[arm][i];
+}
+
+function drawBoard(svg, st) {
+  const geo = getGeo(st), vb = geo.viewBox;
+  svg.innerHTML = '';
+  svg.setAttribute('viewBox', vb.join(' '));
+  S('rect', { x: vb[0], y: vb[1], width: vb[2], height: vb[3], fill: '#fbf7ec' }, svg);
+  svg.dataset.drawn = String(st.count);
+
+  const colOf = (arm) => {
+    const color = st.order.find((c) => st.armByColor[c] === arm);
+    return color ? PALETTE[color] : null;
+  };
+  geo.yards.forEach((y, a) => {
+    const c = colOf(a);
+    S('circle', { cx: y.x, cy: y.y, r: y.r, fill: c ? c.light : '#ebe7da', stroke: c ? c.main : '#d3cebe', 'stroke-width': .1 }, svg);
+    if (c) y.spots.forEach((s) => S('circle', { cx: s.x, cy: s.y, r: .5, fill: '#fff', stroke: c.main, 'stroke-width': .07 }, svg));
+  });
+  const Rc = (geo.u0 + .5) / Math.cos(geo.alpha / 2);
+  const V = (j) => `${(Math.sin(j * geo.alpha) * Rc).toFixed(3)},${(-Math.cos(j * geo.alpha) * Rc).toFixed(3)}`;
+  for (let a = 0; a < geo.N; a++) {
+    const c = colOf(a);
+    S('polygon', { points: `0,0 ${V(a - .5)} ${V(a + .5)}`, fill: c ? c.main : '#d8d4c6', stroke: '#fbf7ec', 'stroke-width': .06 }, svg);
+  }
+  const cell = (c, fill, stroke) => S('rect', {
+    x: -.46, y: -.46, width: .92, height: .92, rx: .12, fill, stroke, 'stroke-width': .06,
+    transform: `translate(${c.x.toFixed(3)},${c.y.toFixed(3)}) rotate(${c.rot.toFixed(2)})`,
+  }, svg);
+  geo.ring.forEach((c, i) => {
+    const owner = st.order.find((color) => st.players[color].start === i);
+    cell(c, owner ? PALETTE[owner].main : '#fff', '#c9c3b1');
+    if (geo.safe.has(i)) {
+      const star = S('polygon', { points: starPts(.3), fill: owner ? '#fff' : '#c6b27a' }, svg);
+      star.setAttribute('transform', `translate(${c.x.toFixed(3)},${c.y.toFixed(3)})`);
+    }
+  });
+  geo.homeCols.forEach((cells, a) => {
+    const c = colOf(a);
+    cells.forEach((h) => cell(h, c ? c.main : '#e9e5d8', c ? c.dark : '#d3cebe'));
+  });
+  const layer = S('g', { id: 'tokLayer' }, svg);
+  st.order.forEach((color) => {
+    const p = PALETTE[color];
+    for (let i = 0; i < TOKENS; i++) {
+      const t = S('g', { class: 'tok', 'data-color': color, 'data-token': String(i) }, layer);
+      S('ellipse', { cx: 0, cy: .24, rx: .36, ry: .17, fill: 'rgba(0,0,0,.28)' }, t);
+      S('circle', { class: 'halo', r: .56, fill: 'none', stroke: '#ffb300', 'stroke-width': .16, opacity: 0 }, t);
+      S('circle', { r: .38, fill: p.main, stroke: p.dark, 'stroke-width': .08 }, t);
+      S('circle', { r: .2, fill: 'none', stroke: 'rgba(255,255,255,.55)', 'stroke-width': .07 }, t);
+      S('circle', { cx: -.14, cy: -.15, r: .07, fill: 'rgba(255,255,255,.85)' }, t);
+      S('circle', { r: .62, fill: 'transparent' }, t);
+    }
+  });
+}
+
+function layoutTokens(svg, st) {
+  const groups = new Map();
+  st.order.forEach((color) => {
+    st.players[color].tokens.forEach((p, i) => {
+      const pos = tokenPos(st, color, i);
+      const key = `${pos.x.toFixed(2)},${pos.y.toFixed(2)}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ color, i, pos, p });
+    });
+  });
+  groups.forEach((list) => {
+    const n = list.length;
+    list.forEach((e, i) => {
+      let ox = 0, oy = 0, s = 1;
+      if (e.p >= 0 && n > 1) {
+        if (n === 2) { ox = i ? .2 : -.2; s = .75; }
+        else if (n === 3) { const offs = [[-.2, .15], [.2, .15], [0, -.2]]; [ox, oy] = offs[i]; s = .65; }
+        else if (n === 4) { ox = i % 2 ? .2 : -.2; oy = i < 2 ? -.2 : .2; s = .6; }
+        else { const a = (i * 2 * Math.PI) / n; ox = Math.cos(a) * .3; oy = Math.sin(a) * .3; s = .5; }
+      }
+      const el = svg.querySelector(`.tok[data-color="${e.color}"][data-token="${e.i}"]`);
+      if (el) el.setAttribute('transform', `translate(${(e.pos.x + ox).toFixed(3)} ${(e.pos.y + oy).toFixed(3)}) scale(${s})`);
+    });
+  });
+}
+
+function setMovable(svg, moves, color) {
+  svg.querySelectorAll('.tok').forEach((el) => { el.style.cursor = 'default'; el.querySelector('.halo').setAttribute('opacity', 0); });
+  moves.forEach((i) => {
+    const el = svg.querySelector(`.tok[data-color="${color}"][data-token="${i}"]`);
+    if (el) { el.style.cursor = 'pointer'; el.querySelector('.halo').setAttribute('opacity', 1); }
+  });
+}
+
+return { PALETTE, NAMES, boardFor, orderFor, buildGeometry, initialState, availableMoves, roll, applyMove, skipTurn, serialize, deserialize, drawBoard, layoutTokens, setMovable };
 })();
 
 
@@ -1306,9 +1408,9 @@ function onMessage(m, topic) {
     if (m.t === 'roll' && !S.ludo.rolled && typeof m.value === 'number') {
       S.ludo = Ludo.roll(S.ludo, m.value);
       renderLudo();
-    } else if (m.t === 'ludo-move' && S.ludo.rolled && Ludo.availableMoves(S.ludo).includes(m.token)) {
+    } else if (m.t === 'ludo-move' && S.ludo.rolled && Ludo.availableMoves(S.ludo, S.ludo.turn).includes(m.token)) {
       S.ludo = Ludo.applyMove(S.ludo, m.token);
-      playLudoSound(!!m.captured);
+      playLudoSound(!!(S.ludo.lastEvent && S.ludo.lastEvent.captured));
       renderLudo();
       checkLudoEnd();
     } else if (m.t === 'ludo-skip') {
@@ -1838,51 +1940,11 @@ function renderDice(value) {
 
 function renderLudo() {
   if (!S.ludo || S.view !== 'match') return;
-  const board = $('#ludo-board');
-  board.innerHTML = '';
-  const grid = document.createElement('div');
-  grid.className = 'ludo-grid';
-  const key = (c) => c[0] + ',' + c[1];
-  const path = new Set(Ludo.PATH.map(key));
-  const homes = {}, bases = {};
-  for (const color of S.ludo.order) {
-    homes[color] = new Set(Ludo.HOME[color].map(key));
-    bases[color] = new Set(Ludo.BASE[color].map(key));
-  }
-  const tokens = {};
-  for (const color of S.ludo.order) {
-    S.ludo.players[color].tokens.forEach((pos, i) => {
-      const cell = pos < 0 ? (Ludo.BASE[color][i] || Ludo.BASE[color][0]) : Ludo.cellFor(S.ludo, color, pos);
-      const k = key(cell);
-      (tokens[k] || (tokens[k] = [])).push({ color, i });
-    });
-  }
-  for (let r = 0; r < 15; r++) {
-    for (let c = 0; c < 15; c++) {
-      const cell = document.createElement('div');
-      cell.className = 'ludo-cell';
-      const k = r + ',' + c;
-      const homeColor = S.ludo.order.find((color) => homes[color].has(k));
-      const baseColor = S.ludo.order.find((color) => bases[color].has(k));
-      if (homeColor === 'purple' || homeColor === 'orange') cell.classList.add('home-' + homeColor);
-      else if (baseColor === 'purple' || baseColor === 'orange') cell.classList.add('base-' + baseColor);
-      const here = tokens[k];
-      if (here) {
-        const t = here[0];
-        const dot = document.createElement('button');
-        dot.className = 'ludo-token ' + t.color;
-        dot.dataset.token = String(t.i);
-        dot.textContent = String(t.i + 1);
-        cell.appendChild(dot);
-      }
-      grid.appendChild(cell);
-    }
-  }
-  board.appendChild(grid);
-  const moves = Ludo.availableMoves(S.ludo);
-  board.querySelectorAll('.ludo-token').forEach((el) => {
-    if (el.classList.contains(S.ludo.turn) && moves.includes(Number(el.dataset.token))) el.classList.add('movable');
-  });
+  const svg = $('#ludo-board');
+  if (svg.dataset.drawn !== String(S.ludo.count)) Ludo.drawBoard(svg, S.ludo);
+  Ludo.layoutTokens(svg, S.ludo);
+  const moves = Ludo.availableMoves(S.ludo, S.ludo.turn);
+  Ludo.setMovable(svg, moves, S.ludo.turn);
   const turn = Ludo.NAMES[S.ludo.turn] || S.ludo.turn;
   const mine = ludoSide() === S.ludo.turn;
   $('#ludo-status').textContent = S.ludo.winner
@@ -1903,8 +1965,8 @@ function rollLudo() {
   playLudoSound(false);
   send({ t: 'roll', value });
   renderLudo();
-  if (!Ludo.availableMoves(S.ludo).length) {
-    const who = (Ludo.NAMES[S.ludo.turn] || S.ludo.turn);
+  if (!Ludo.availableMoves(S.ludo, S.ludo.turn).length && S.ludo.sixes < 3) {
+    const who = Ludo.NAMES[S.ludo.turn] || S.ludo.turn;
     AG.ui.toast('No piece can move on a ' + value + ' — passing turn');
     $('#ludo-status').textContent = who + ' rolled ' + value + ' — no moves, passing turn…';
     clearTimeout(S.ludoSkipTimer);
@@ -1919,26 +1981,11 @@ function rollLudo() {
 
 function moveLudo(token) {
   if (!S.ludo || !S.ludo.rolled || S.ludo.winner) return;
-  if (!Ludo.availableMoves(S.ludo).includes(token)) { AG.ui.toast('That piece cannot move'); return; }
-  const color = S.ludo.turn;
-  const pos = S.ludo.players[color].tokens[token];
-  const next = pos < 0 ? S.ludo.starts[color] : pos + S.ludo.dice;
-  let captured = false;
-  if (next < 52) {
-    const target = Ludo.PATH[(S.ludo.starts[color] + next) % 52];
-    for (const foe of S.ludo.order) {
-      if (foe === color) continue;
-      S.ludo.players[foe].tokens.forEach((fp) => {
-        if (fp >= 0 && fp < 52) {
-          const fc = Ludo.PATH[(S.ludo.starts[foe] + fp) % 52];
-          if (fc[0] === target[0] && fc[1] === target[1]) captured = true;
-        }
-      });
-    }
-  }
+  if (!Ludo.availableMoves(S.ludo, S.ludo.turn).includes(token)) { AG.ui.toast('That piece cannot move'); return; }
   S.ludo = Ludo.applyMove(S.ludo, token);
-  playLudoSound(captured);
-  send({ t: 'ludo-move', token, captured });
+  const ev = S.ludo.lastEvent || {};
+  playLudoSound(ev.captured || ev.reachedHome);
+  send({ t: 'ludo-move', token });
   renderLudo();
   checkLudoEnd();
 }
@@ -2165,8 +2212,9 @@ $('#board').addEventListener('click', (e) => {
 });
 $('#roll-btn').addEventListener('click', rollLudo);
 $('#ludo-board').addEventListener('click', (e) => {
-  const token = e.target.closest('.ludo-token');
-  if (token) moveLudo(Number(token.dataset.token));
+  const token = e.target.closest('.tok');
+  if (!token || token.dataset.color !== S.ludo.turn) return;
+  moveLudo(Number(token.dataset.token));
 });
 $('#promo').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-promo]');
